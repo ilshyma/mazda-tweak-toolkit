@@ -4,7 +4,8 @@
 #   If running: show info, exit.
 #   If installed: Start Manager / Recovery / Close.
 #   If not installed: Install / Recovery / Close.
-#   After start: exit silently, Opera overlay takes over — NO REBOOT.
+#   First install: offer reboot (one-time, for opera.ini UserJS activation).
+#   Subsequent starts: exit silently, Opera overlay appears on next screen tap.
 #
 # Trigger: CVE-2024-8359 .up filename injection → t trampoline → this script.
 
@@ -436,6 +437,8 @@ panel "Deploying UI..."
 OPERA_USERJS="/jci/opera/opera_dir/userjs"
 OPERA_INI="/jci/opera/opera_home/opera.ini"
 
+INI_CHANGED=0
+
 mount -o remount,rw / 2>/dev/null
 
 if ! grep -qi 'User JavaScript=1' "$OPERA_INI" 2>/dev/null; then
@@ -445,10 +448,12 @@ if ! grep -qi 'User JavaScript=1' "$OPERA_INI" 2>/dev/null; then
         printf '\n[User Prefs]\nUser JavaScript=1\n' >> "$OPERA_INI" 2>/dev/null
     fi
     log "Enabled User JavaScript in opera.ini"
+    INI_CHANGED=1
 fi
 
 if ! grep -qi 'User JavaScript File=' "$OPERA_INI" 2>/dev/null; then
     _sed_i "/\[User Prefs\]/a User JavaScript File=$OPERA_USERJS" "$OPERA_INI" 2>/dev/null
+    INI_CHANGED=1
 fi
 
 mkdir -p "$OPERA_USERJS"
@@ -463,7 +468,7 @@ else
     exit 1
 fi
 
-# ── Verify deployment before restarting Opera ──────────────────────
+# ── Verify deployment ─────────────────────────────────────────────
 log "--- deploy verification ---"
 log "opera.ini [User Prefs] section:"
 grep -A5 '\[User Prefs\]' "$OPERA_INI" 2>&1
@@ -473,45 +478,24 @@ log "tweaksd port 8035:"
 wget -q -O - http://127.0.0.1:8035/api/version 2>&1 || log "tweaksd not responding on port 8035"
 
 mount -o remount,ro / 2>/dev/null
-RC_RO=$?
-log "remount ro: rc=$RC_RO"
+log "remount ro: rc=$?"
 
-# ── Restart Opera to pick up userjs ────────────────────────────────
-log "--- Opera restart ---"
-OPERA_PID_BEFORE=$(pidof opera 2>/dev/null || echo "none")
-log "Opera PID before kill: $OPERA_PID_BEFORE"
-log "All JCI processes before kill:"
-ps 2>/dev/null | grep -E 'opera|jci|headunit|stage' | grep -v grep
-
-panel "Restarting UI..."
-killall opera 2>/dev/null
-log "Sent SIGTERM to opera"
-
-OPERA_BACK=0
-I=0
-while [ $I -lt 15 ]; do
-    sleep 1
-    I=$(( I + 1 ))
-    OPID=$(pidof opera 2>/dev/null)
-    if [ -n "$OPID" ] && [ "$OPID" != "$OPERA_PID_BEFORE" ]; then
-        log "Opera restarted (PID $OPID) after ${I}s"
-        OPERA_BACK=1
-        break
+# ── Activate UI ───────────────────────────────────────────────────
+# Opera 12 loads UserJS on each page navigation.
+# If opera.ini was changed (first install) → reboot needed for config.
+# If opera.ini was already set → overlay appears on next screen tap.
+# NEVER kill Opera — SM on this firmware does not restart it.
+if [ $INI_CHANGED -eq 1 ]; then
+    log "opera.ini was modified — reboot needed to activate UserJS"
+    "$DLG" --question --title "$TITLE" \
+        --text "Manager installed and running.\n\nReboot needed to activate UI overlay.\n(One-time only, next time no reboot.)\n\n$FACTS" \
+        --ok-label "Reboot Now" --cancel-label "Later"
+    if [ $? -eq 0 ]; then
+        log "User chose reboot to activate UI"
+        sync; sleep 2; reboot
+        exit 0
     fi
-    log "Waiting for Opera... ${I}s (pidof=$(pidof opera 2>/dev/null || echo none))"
-done
-
-if [ $OPERA_BACK -eq 0 ]; then
-    log "WARNING: Opera did not restart after 15s"
-    log "--- emergency diagnostics ---"
-    log "All processes:"
-    ps 2>/dev/null
-    log "dmesg tail (last 40 lines):"
-    dmesg 2>/dev/null | tail -40
-    log "mount state:"
-    mount 2>/dev/null
-    log "disk space:"
-    df -k 2>/dev/null
+    log "User chose to reboot later"
 fi
 
 # ══════════════════════════════════════════════════════════════════
