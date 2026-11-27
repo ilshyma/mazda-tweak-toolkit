@@ -442,12 +442,7 @@ sleep 3
 log "Opera restarted"
 
 # ══════════════════════════════════════════════════════════════════
-# DONE — NO REBOOT
+# DONE — popup is gone, Opera overlay takes over
 # ══════════════════════════════════════════════════════════════════
 log "=== Tweaks Manager ready ==="
-panel "Ready"
 snapshot
-
-"$DLG" --info --no-cancel --title "$TITLE" \
-    --text "Tweaks Manager ready.\n\nManage tweaks from the popup overlay.\n\n$FACTS"
-log "User dismissed ready dialog"
