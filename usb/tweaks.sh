@@ -224,7 +224,7 @@ log "State: installed=$INSTALLED running=$RUNNING cmu_ver=${CMU_VER:-none} usb_v
 if [ $RUNNING -eq 1 ]; then
     log "tweaksd already running (PID $TPID) — nothing to do"
     "$DLG" --info --no-cancel --title "$TITLE" \
-        --text "Manager is already running.\n\nUse the T button in Opera.\n\n$FACTS"
+        --text "Manager is already running.\n\n$FACTS"
     log "User dismissed already-running dialog"
     exit 0
 fi
@@ -449,5 +449,5 @@ panel "Ready"
 snapshot
 
 "$DLG" --info --no-cancel --title "$TITLE" \
-    --text "Tweaks Manager ready.\n\nLook for the T button in Opera.\n\n$FACTS"
+    --text "Tweaks Manager ready.\n\nManage tweaks from the popup overlay.\n\n$FACTS"
 log "User dismissed ready dialog"
