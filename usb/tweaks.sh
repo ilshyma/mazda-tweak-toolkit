@@ -4,7 +4,7 @@
 #   If running: show info, exit.
 #   If installed: Start Manager / Recovery / Close.
 #   If not installed: Install / Recovery / Close.
-#   After start: "Manager ready" info — NO REBOOT.
+#   After start: exit silently, Opera overlay takes over — NO REBOOT.
 #
 # Trigger: CVE-2024-8359 .up filename injection → t trampoline → this script.
 
@@ -229,14 +229,36 @@ if [ $RUNNING -eq 1 ]; then
     exit 0
 fi
 
+# ── Version comparison (returns 0 if $1 > $2, 1 if equal, 2 if $1 < $2) ──
+ver_cmp() {
+    a1=$(echo "$1" | cut -d. -f1); a1=${a1:-0}
+    b1=$(echo "$1" | cut -d. -f2); b1=${b1:-0}
+    c1=$(echo "$1" | cut -d. -f3); c1=${c1:-0}
+    a2=$(echo "$2" | cut -d. -f1); a2=${a2:-0}
+    b2=$(echo "$2" | cut -d. -f2); b2=${b2:-0}
+    c2=$(echo "$2" | cut -d. -f3); c2=${c2:-0}
+    [ "$a1" -gt "$a2" ] && return 0; [ "$a1" -lt "$a2" ] && return 2
+    [ "$b1" -gt "$b2" ] && return 0; [ "$b1" -lt "$b2" ] && return 2
+    [ "$c1" -gt "$c2" ] && return 0; [ "$c1" -lt "$c2" ] && return 2
+    return 1
+}
+
 # ── Main menu (3 buttons: ok / cancel / close) ────────────────────
 if [ $INSTALLED -eq 1 ]; then
     if [ "$CMU_VER" = "$VERSION" ]; then
         MENU_TEXT="Manager v$VERSION installed on CMU.\nFirmware: $FW\n\nChoose an action:"
         OK_LABEL="Start Manager"
     else
-        MENU_TEXT="Manager v${CMU_VER:-?} on CMU, v$VERSION on USB.\nFirmware: $FW\n\nChoose an action:"
-        OK_LABEL="Update & Start"
+        ver_cmp "$VERSION" "$CMU_VER"
+        VCMP=$?
+        if [ $VCMP -eq 2 ]; then
+            MENU_TEXT="WARNING: downgrade!\nCMU has v${CMU_VER:-?}, USB has v$VERSION.\nFirmware: $FW\n\nChoose an action:"
+            OK_LABEL="Downgrade & Start"
+            log "WARNING: USB v$VERSION is OLDER than CMU v$CMU_VER"
+        else
+            MENU_TEXT="Update available: v${CMU_VER:-?} -> v$VERSION.\nFirmware: $FW\n\nChoose an action:"
+            OK_LABEL="Update & Start"
+        fi
     fi
 else
     MENU_TEXT="Manager not installed.\nFirmware: $FW\n\nChoose an action:"
@@ -301,10 +323,9 @@ if [ "$ACTION" = "recovery" ]; then
                 log "WARN: no uninstall.sh for $TID, skipping"
             fi
         done
-        mount -o remount,ro / 2>/dev/null
+    else
+        mount -o remount,rw / 2>/dev/null
     fi
-
-    mount -o remount,rw / 2>/dev/null
 
     if [ -f /jci/opera/opera_dir/userjs/tweaks-menu.js ]; then
         rm -f /jci/opera/opera_dir/userjs/tweaks-menu.js
@@ -388,15 +409,17 @@ panel "Starting daemon..."
 "$CMU_TWEAKSD" </dev/null >/dev/null 2>&1
 sleep 2
 
-if [ -f /tmp/tweaksd.pid ] && kill -0 $(cat /tmp/tweaksd.pid) 2>/dev/null; then
-    log "tweaksd running (PID $(cat /tmp/tweaksd.pid)) from $CMU_TWEAKSD"
+TPID=$(cat /tmp/tweaksd.pid 2>/dev/null)
+if [ -n "$TPID" ] && kill -0 "$TPID" 2>/dev/null; then
+    log "tweaksd running (PID $TPID) from $CMU_TWEAKSD"
     panel "tweaksd running"
 else
     log "CMU binary failed, trying USB binary as fallback..."
     "$TWEAKSD_USB" </dev/null >/dev/null 2>&1
     sleep 2
-    if [ -f /tmp/tweaksd.pid ] && kill -0 $(cat /tmp/tweaksd.pid) 2>/dev/null; then
-        log "tweaksd running from USB fallback (PID $(cat /tmp/tweaksd.pid))"
+    TPID=$(cat /tmp/tweaksd.pid 2>/dev/null)
+    if [ -n "$TPID" ] && kill -0 "$TPID" 2>/dev/null; then
+        log "tweaksd running from USB fallback (PID $TPID)"
     else
         log "FATAL: tweaksd failed to start"
         result "E_DAEMON" "tweaksd failed to start." "Check logs." ""
@@ -434,7 +457,10 @@ if [ -f "$USERJS_SRC" ]; then
     JS_SIZE=$(wc -c < "$OPERA_USERJS/tweaks-menu.js" 2>/dev/null || echo "0")
     log "tweaks-menu.js deployed ($JS_SIZE bytes)"
 else
-    log "ERROR: tweaks-menu.js not found on USB at $USERJS_SRC"
+    log "FATAL: tweaks-menu.js not found on USB at $USERJS_SRC"
+    mount -o remount,ro / 2>/dev/null
+    result "E_NOFILE" "tweaks-menu.js not found on USB." "Re-create the USB stick with prepare-usb.sh." ""
+    exit 1
 fi
 
 # ── Verify deployment before restarting Opera ──────────────────────
@@ -493,8 +519,9 @@ fi
 # ══════════════════════════════════════════════════════════════════
 log "=== Tweaks Manager ready ==="
 log "--- final state ---"
-log "tweaksd PID: $(cat /tmp/tweaksd.pid 2>/dev/null || echo none)"
-log "tweaksd alive: $(kill -0 $(cat /tmp/tweaksd.pid 2>/dev/null) 2>&1 && echo yes || echo no)"
+TPID=$(cat /tmp/tweaksd.pid 2>/dev/null || echo none)
+log "tweaksd PID: $TPID"
+log "tweaksd alive: $([ "$TPID" != "none" ] && kill -0 "$TPID" 2>/dev/null && echo yes || echo no)"
 log "opera PID: $(pidof opera 2>/dev/null || echo none)"
 log "uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)"
 snapshot
