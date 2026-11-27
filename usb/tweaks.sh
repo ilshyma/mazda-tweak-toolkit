@@ -429,20 +429,72 @@ if ! grep -qi 'User JavaScript File=' "$OPERA_INI" 2>/dev/null; then
 fi
 
 mkdir -p "$OPERA_USERJS"
-cp "$USERJS_SRC" "$OPERA_USERJS/tweaks-menu.js"
-log "tweaks-menu.js deployed"
+if [ -f "$USERJS_SRC" ]; then
+    cp "$USERJS_SRC" "$OPERA_USERJS/tweaks-menu.js"
+    JS_SIZE=$(wc -c < "$OPERA_USERJS/tweaks-menu.js" 2>/dev/null || echo "0")
+    log "tweaks-menu.js deployed ($JS_SIZE bytes)"
+else
+    log "ERROR: tweaks-menu.js not found on USB at $USERJS_SRC"
+fi
+
+# ── Verify deployment before restarting Opera ──────────────────────
+log "--- deploy verification ---"
+log "opera.ini [User Prefs] section:"
+grep -A5 '\[User Prefs\]' "$OPERA_INI" 2>&1
+log "userjs dir:"
+ls -la "$OPERA_USERJS/" 2>&1
+log "tweaksd port 8035:"
+wget -q -O - http://127.0.0.1:8035/api/version 2>&1 || log "tweaksd not responding on port 8035"
 
 mount -o remount,ro / 2>/dev/null
+RC_RO=$?
+log "remount ro: rc=$RC_RO"
 
 # ── Restart Opera to pick up userjs ────────────────────────────────
-log "Restarting Opera..."
+log "--- Opera restart ---"
+OPERA_PID_BEFORE=$(pidof opera 2>/dev/null || echo "none")
+log "Opera PID before kill: $OPERA_PID_BEFORE"
+log "All JCI processes before kill:"
+ps 2>/dev/null | grep -E 'opera|jci|headunit|stage' | grep -v grep
+
 panel "Restarting UI..."
 killall opera 2>/dev/null
-sleep 3
-log "Opera restarted"
+log "Sent SIGTERM to opera"
+
+OPERA_BACK=0
+I=0
+while [ $I -lt 15 ]; do
+    sleep 1
+    I=$(( I + 1 ))
+    OPID=$(pidof opera 2>/dev/null)
+    if [ -n "$OPID" ] && [ "$OPID" != "$OPERA_PID_BEFORE" ]; then
+        log "Opera restarted (PID $OPID) after ${I}s"
+        OPERA_BACK=1
+        break
+    fi
+    log "Waiting for Opera... ${I}s (pidof=$(pidof opera 2>/dev/null || echo none))"
+done
+
+if [ $OPERA_BACK -eq 0 ]; then
+    log "WARNING: Opera did not restart after 15s"
+    log "--- emergency diagnostics ---"
+    log "All processes:"
+    ps 2>/dev/null
+    log "dmesg tail (last 40 lines):"
+    dmesg 2>/dev/null | tail -40
+    log "mount state:"
+    mount 2>/dev/null
+    log "disk space:"
+    df -k 2>/dev/null
+fi
 
 # ══════════════════════════════════════════════════════════════════
 # DONE — popup is gone, Opera overlay takes over
 # ══════════════════════════════════════════════════════════════════
 log "=== Tweaks Manager ready ==="
+log "--- final state ---"
+log "tweaksd PID: $(cat /tmp/tweaksd.pid 2>/dev/null || echo none)"
+log "tweaksd alive: $(kill -0 $(cat /tmp/tweaksd.pid 2>/dev/null) 2>&1 && echo yes || echo no)"
+log "opera PID: $(pidof opera 2>/dev/null || echo none)"
+log "uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)"
 snapshot
