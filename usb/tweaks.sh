@@ -1,7 +1,10 @@
 #!/bin/sh
 # Tweaks Manager 2.0 — USB Runner
-# USB-only architecture: tweaksd runs from USB, UI is temporary.
-# Flow: lock → log → snapshot → verify → start daemon → deploy UI → ready.
+# Flow: lock → log → snapshot → verify → detect state → menu → act.
+#   If running: show info, exit.
+#   If installed: Start Manager / Recovery / Close.
+#   If not installed: Install / Recovery / Close.
+#   After start: "Manager ready" info — NO REBOOT.
 #
 # Trigger: CVE-2024-8359 .up filename injection → t trampoline → this script.
 
@@ -169,31 +172,6 @@ if [ -f "$MYDIR/MD5SUM" ]; then
     log "MD5 verification passed"
 fi
 
-# ── Finish with choice ──────────────────────────────────────────────
-finish() {
-    MSG="${1:-Done.}"
-    if [ -x "$DLG" ]; then
-        "$DLG" --question --title "$TITLE" \
-            --text "$MSG\n\nRemove USB drive now.\n\n$FACTS" \
-            --ok-label "Reboot (5s)" --cancel-label "Stay"
-        if [ $? -eq 0 ]; then
-            log "User chose: Reboot"
-            panel "Rebooting..."
-            sync
-            sleep 5
-            reboot
-        else
-            log "User chose: Stay"
-            panel "Done (no reboot)"
-        fi
-    else
-        log "No dialog available, rebooting in 5s"
-        sync
-        sleep 5
-        reboot
-    fi
-}
-
 # ── Preflight ───────────────────────────────────────────────────────
 if [ ! -x "$DLG" ]; then
     log "FATAL: jci-dialog not found at $DLG"
@@ -221,46 +199,93 @@ if [ "$FW_NUM" != "74.00.324" ]; then
     log "User continued despite FW warning"
 fi
 
-# ── Main menu (3 choices) ──────────────────────────────────────────
-# jci-dialog supports only 2 buttons, so: first ask Start/Recovery,
-# then confirm each choice (with Close as cancel on the first dialog).
-"$DLG" --question --title "$TITLE" \
-    --text "Tweaks Manager v$VERSION\nFirmware: $FW\n\nChoose an action:" \
-    --ok-label "Start Manager" --cancel-label "Recovery"
-CHOICE=$?
+# ── Detect state ───────────────────────────────────────────────────
+CMU_TWEAKSD="/data_persist/tweaks/installer/tweaksd"
+CMU_VER_FILE="/data_persist/tweaks/VERSION"
+INSTALLED=0
+RUNNING=0
+CMU_VER=""
 
-if [ $CHOICE -eq 0 ]; then
-    # User chose Start — confirm
-    "$DLG" --question --title "$TITLE" \
-        --text "Start tweak manager from USB?\n(Daemon runs only while USB is inserted)" \
-        --ok-label "Start" --cancel-label "Close"
-    if [ $? -ne 0 ]; then
-        log "User cancelled start"
-        exit 0
+if [ -x "$CMU_TWEAKSD" ] && [ -f "$CMU_VER_FILE" ]; then
+    INSTALLED=1
+    CMU_VER=$(cat "$CMU_VER_FILE" | tr -d '[:space:]')
+fi
+
+if [ -f /tmp/tweaksd.pid ]; then
+    TPID=$(cat /tmp/tweaksd.pid 2>/dev/null)
+    if [ -n "$TPID" ] && kill -0 "$TPID" 2>/dev/null; then
+        RUNNING=1
     fi
-    log "User confirmed start"
+fi
+
+log "State: installed=$INSTALLED running=$RUNNING cmu_ver=${CMU_VER:-none} usb_ver=$VERSION"
+
+# ── Already running → info and exit ────────────────────────────────
+if [ $RUNNING -eq 1 ]; then
+    log "tweaksd already running (PID $TPID) — nothing to do"
+    "$DLG" --info --no-cancel --title "$TITLE" \
+        --text "Manager is already running.\n\nUse the T button in Opera.\n\n$FACTS"
+    log "User dismissed already-running dialog"
+    exit 0
+fi
+
+# ── Main menu (3 buttons: ok / cancel / close) ────────────────────
+if [ $INSTALLED -eq 1 ]; then
+    if [ "$CMU_VER" = "$VERSION" ]; then
+        MENU_TEXT="Manager v$VERSION installed on CMU.\nFirmware: $FW\n\nChoose an action:"
+        OK_LABEL="Start Manager"
+    else
+        MENU_TEXT="Manager v${CMU_VER:-?} on CMU, v$VERSION on USB.\nFirmware: $FW\n\nChoose an action:"
+        OK_LABEL="Update & Start"
+    fi
 else
-    # User chose Recovery — confirm
-    "$DLG" --question --title "$TITLE" \
-        --text "Recovery: remove all tweaks traces from CMU?\n\nThis will:\n- Remove UI overlay (tweaks-menu.js)\n- Restore opera.ini\n- Remove tweak patches from stage_wifi.sh\n- Stop tweaksd/sshd processes\n\nCMU will reboot after cleanup." \
-        --ok-label "Clean up" --cancel-label "Close"
-    if [ $? -ne 0 ]; then
-        log "User cancelled recovery"
+    MENU_TEXT="Manager not installed.\nFirmware: $FW\n\nChoose an action:"
+    OK_LABEL="Install"
+fi
+
+"$DLG" --question --title "$TITLE" \
+    --text "$MENU_TEXT" \
+    --ok-label "$OK_LABEL" --cancel-label "Recovery"
+RC=$?
+
+if [ $RC -eq 0 ]; then
+    ACTION="start"
+    log "User chose: $OK_LABEL"
+elif [ $RC -eq 1 ]; then
+    ACTION="recovery"
+    log "User chose: Recovery"
+else
+    log "User closed menu (rc=$RC)"
+    exit 0
+fi
+
+# ══════════════════════════════════════════════════════════════════
+# RECOVERY
+# ══════════════════════════════════════════════════════════════════
+if [ "$ACTION" = "recovery" ]; then
+    "$DLG" --question --title "$TITLE - Recovery" \
+        --text "Choose recovery option:\n\nUninstall Tweaks — remove tweaks, keep manager\nFull Reset — remove everything, factory state\n\n$FACTS" \
+        --ok-label "Uninstall Tweaks" --cancel-label "Full Reset"
+    RC=$?
+
+    if [ $RC -eq 0 ]; then
+        RMODE="uninstall"
+        log "User chose: Uninstall Tweaks"
+    elif [ $RC -eq 1 ]; then
+        RMODE="reset"
+        log "User chose: Full Reset"
+    else
+        log "User closed recovery menu"
         exit 0
     fi
-    log "User confirmed recovery"
 
-    # ── Recovery: clean up CMU ─────────────────────────────────────
-    log "=== RECOVERY MODE ==="
+    log "=== RECOVERY: $RMODE ==="
     panel "Recovery..."
 
-    # Kill running processes first
     killall tweaksd 2>/dev/null && log "Killed tweaksd"
     killall sshd 2>/dev/null && log "Killed sshd"
 
-    # Run uninstall scripts for any installed tweaks (uses their own undo logic)
     if [ -d /data_persist/tweaks/installed ]; then
-        # Deploy patch.sh so uninstall scripts can source it
         mkdir -p /data_persist/tweaks/lib
         [ -f "$LIB_SRC" ] && cp "$LIB_SRC" /data_persist/tweaks/lib/patch.sh
 
@@ -281,13 +306,11 @@ else
 
     mount -o remount,rw / 2>/dev/null
 
-    # Remove tweaks-menu.js
     if [ -f /jci/opera/opera_dir/userjs/tweaks-menu.js ]; then
         rm -f /jci/opera/opera_dir/userjs/tweaks-menu.js
         log "Removed tweaks-menu.js"
     fi
 
-    # Restore opera.ini — remove UserJS lines
     OPERA_INI="/jci/opera/opera_home/opera.ini"
     if [ -f "$OPERA_INI" ]; then
         _sed_i '/^User JavaScript=1$/d' "$OPERA_INI" 2>/dev/null
@@ -295,7 +318,6 @@ else
         log "Cleaned opera.ini"
     fi
 
-    # Remove known tweak marker blocks from stage_wifi.sh (explicit names for BusyBox compat)
     STAGE_WIFI="/jci/scripts/stage_wifi.sh"
     if [ -f "$STAGE_WIFI" ]; then
         for MARKER in wifi-ap ssh-access; do
@@ -308,56 +330,84 @@ else
 
     mount -o remount,ro / 2>/dev/null
 
-    # Clean data_persist traces
-    rm -rf /data_persist/tweaks 2>/dev/null && log "Removed /data_persist/tweaks"
+    if [ "$RMODE" = "reset" ]; then
+        rm -rf /data_persist/tweaks 2>/dev/null && log "Removed /data_persist/tweaks"
+        log "=== Full Reset complete ==="
+        result "OK" "Full Reset complete." "All traces removed.\nCMU will reboot now." ""
+        sync; sleep 3; reboot
+        exit 0
+    fi
 
-    log "=== Recovery complete ==="
-    result "OK" "Recovery complete." "All tweaks traces removed.\nCMU will reboot now." ""
-    sync
-    sleep 3
-    reboot
+    rm -rf /data_persist/tweaks/installed 2>/dev/null && log "Removed installed tweaks dir"
+    log "=== Uninstall complete ==="
+
+    "$DLG" --question --title "$TITLE" \
+        --text "Tweaks uninstalled.\nManager is still installed on CMU.\n\nReboot recommended.\n\n$FACTS" \
+        --ok-label "Reboot" --cancel-label "Stay"
+    if [ $? -eq 0 ]; then
+        log "User chose reboot after uninstall"
+        sync; sleep 3; reboot
+    else
+        log "User chose stay after uninstall"
+    fi
     exit 0
 fi
 
-# ── Deploy patch library ────────────────────────────────────────────
-log "Deploying patch library..."
-mkdir -p /data_persist/tweaks/lib
-if [ -f "$LIB_SRC" ]; then
-    cp "$LIB_SRC" /data_persist/tweaks/lib/patch.sh
-    log "patch.sh copied to /data_persist/tweaks/lib/"
+# ══════════════════════════════════════════════════════════════════
+# INSTALL / UPDATE (if needed)
+# ══════════════════════════════════════════════════════════════════
+if [ $INSTALLED -eq 0 ] || [ "$CMU_VER" != "$VERSION" ]; then
+    log "Installing tweaksd v$VERSION to CMU..."
+    panel "Installing..."
+
+    mkdir -p /data_persist/tweaks/installer
+    mkdir -p /data_persist/tweaks/installed
+    mkdir -p /data_persist/tweaks/backups
+    mkdir -p /data_persist/tweaks/scripts
+    mkdir -p /data_persist/tweaks/lib
+
+    cp "$TWEAKSD_USB" /data_persist/tweaks/installer/tweaksd
+    chmod +x /data_persist/tweaks/installer/tweaksd
+    [ -f "$LIB_SRC" ] && cp "$LIB_SRC" /data_persist/tweaks/lib/patch.sh
+    echo "$VERSION" > "$CMU_VER_FILE"
+
+    log "tweaksd v$VERSION installed to /data_persist/tweaks/installer/"
+    INSTALLED=1
 else
-    log "WARN: patch.sh not found on USB at $LIB_SRC"
+    log "tweaksd v$VERSION already installed, skipping copy"
+    mkdir -p /data_persist/tweaks/lib
+    [ -f "$LIB_SRC" ] && cp "$LIB_SRC" /data_persist/tweaks/lib/patch.sh
 fi
 
-# ── Ensure tweaks directories exist ─────────────────────────────────
-mkdir -p /data_persist/tweaks/installed
-mkdir -p /data_persist/tweaks/backups
-mkdir -p /data_persist/tweaks/scripts
-
-# ── Start tweaksd from USB ──────────────────────────────────────────
-log "Starting tweaksd from USB..."
+# ══════════════════════════════════════════════════════════════════
+# START TWEAKSD
+# ══════════════════════════════════════════════════════════════════
+log "Starting tweaksd from CMU install..."
 panel "Starting daemon..."
 
-if killall -0 tweaksd 2>/dev/null; then
-    log "tweaksd already running, killing old instance"
-    killall tweaksd 2>/dev/null
-    sleep 1
-fi
-
-"$TWEAKSD_USB" </dev/null >/dev/null 2>&1
+"$CMU_TWEAKSD" </dev/null >/dev/null 2>&1
 sleep 2
 
 if [ -f /tmp/tweaksd.pid ] && kill -0 $(cat /tmp/tweaksd.pid) 2>/dev/null; then
-    log "tweaksd daemonized (PID $(cat /tmp/tweaksd.pid)) from $TWEAKSD_USB"
+    log "tweaksd running (PID $(cat /tmp/tweaksd.pid)) from $CMU_TWEAKSD"
     panel "tweaksd running"
 else
-    log "FATAL: tweaksd failed to start"
-    result "E_DAEMON" "tweaksd failed to start." "Check logs." ""
-    exit 1
+    log "CMU binary failed, trying USB binary as fallback..."
+    "$TWEAKSD_USB" </dev/null >/dev/null 2>&1
+    sleep 2
+    if [ -f /tmp/tweaksd.pid ] && kill -0 $(cat /tmp/tweaksd.pid) 2>/dev/null; then
+        log "tweaksd running from USB fallback (PID $(cat /tmp/tweaksd.pid))"
+    else
+        log "FATAL: tweaksd failed to start"
+        result "E_DAEMON" "tweaksd failed to start." "Check logs." ""
+        exit 1
+    fi
 fi
 
-# ── Deploy tweaks-menu.js to Opera userjs ───────────────────────────
-log "Deploying tweaks-menu.js to Opera..."
+# ══════════════════════════════════════════════════════════════════
+# DEPLOY UI
+# ══════════════════════════════════════════════════════════════════
+log "Deploying UI..."
 panel "Deploying UI..."
 
 OPERA_USERJS="/jci/opera/opera_dir/userjs"
@@ -380,20 +430,24 @@ fi
 
 mkdir -p "$OPERA_USERJS"
 cp "$USERJS_SRC" "$OPERA_USERJS/tweaks-menu.js"
-log "tweaks-menu.js deployed to $OPERA_USERJS"
+log "tweaks-menu.js deployed"
 
 mount -o remount,ro / 2>/dev/null
 
-# ── Restart Opera to load userjs ────────────────────────────────────
-log "Restarting Opera to load UI..."
+# ── Restart Opera to pick up userjs ────────────────────────────────
+log "Restarting Opera..."
 panel "Restarting UI..."
-
 killall opera 2>/dev/null
 sleep 3
-log "Opera restarted — UI will auto-open"
+log "Opera restarted"
 
-# ── Done ────────────────────────────────────────────────────────────
-log "=== Tweaks Manager 2.0 ready ==="
+# ══════════════════════════════════════════════════════════════════
+# DONE — NO REBOOT
+# ══════════════════════════════════════════════════════════════════
+log "=== Tweaks Manager ready ==="
 panel "Ready"
+snapshot
 
-finish "Tweaks Manager ready.\n\nUI will appear in a few seconds.\nManage tweaks from the overlay."
+"$DLG" --info --no-cancel --title "$TITLE" \
+    --text "Tweaks Manager ready.\n\nLook for the T button in Opera.\n\n$FACTS"
+log "User dismissed ready dialog"
