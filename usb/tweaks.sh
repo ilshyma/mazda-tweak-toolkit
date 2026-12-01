@@ -279,7 +279,7 @@ fi
 
 "$DLG" --question --title "$TITLE" \
     --text "$MENU_TEXT" \
-    --ok-label "$OK_LABEL" --cancel-label "Recovery"
+    --ok-label "$OK_LABEL" --cancel-label "Recovery" --extra-button "Close"
 RC=$?
 
 if [ $RC -eq 0 ]; then
@@ -299,7 +299,7 @@ fi
 if [ "$ACTION" = "recovery" ]; then
     "$DLG" --question --title "$TITLE - Recovery" \
         --text "Choose recovery option:\n\nUninstall Tweaks — remove tweaks, keep manager\nFull Reset — remove everything, factory state\n\n$FACTS" \
-        --ok-label "Uninstall Tweaks" --cancel-label "Full Reset"
+        --ok-label "Uninstall Tweaks" --cancel-label "Full Reset" --extra-button "Close"
     RC=$?
 
     if [ $RC -eq 0 ]; then
