@@ -431,77 +431,40 @@ else
 fi
 
 # ══════════════════════════════════════════════════════════════════
-# DEPLOY UI
+# ACTIVATE WIFI AP
 # ══════════════════════════════════════════════════════════════════
-log "Deploying UI..."
-panel "Deploying UI..."
+log "Activating WiFi AP..."
+panel "Starting WiFi..."
 
-OPERA_USERJS="/jci/opera/opera_dir/userjs"
-OPERA_INI="/jci/opera/opera_home/opera.ini"
+/jci/scripts/start_wifi.sh 2>/dev/null
+WIFI_RC=$?
+log "start_wifi.sh rc=$WIFI_RC"
 
-INI_CHANGED=0
+/jci/scripts/jci-fw.sh stop 2>/dev/null
+log "jci-fw.sh stop rc=$?"
 
-mount -o remount,rw / 2>/dev/null
+/jci/scripts/jci-wifiap.sh start 2>/dev/null
+log "jci-wifiap.sh start rc=$?"
 
-if ! grep -qi 'User JavaScript=1' "$OPERA_INI" 2>/dev/null; then
-    if grep -qi '\[User Prefs\]' "$OPERA_INI" 2>/dev/null; then
-        _sed_i '/\[User Prefs\]/a User JavaScript=1' "$OPERA_INI" 2>/dev/null
-    else
-        printf '\n[User Prefs]\nUser JavaScript=1\n' >> "$OPERA_INI" 2>/dev/null
-    fi
-    log "Enabled User JavaScript in opera.ini"
-    INI_CHANGED=1
-fi
-
-if ! grep -qi 'User JavaScript File=' "$OPERA_INI" 2>/dev/null; then
-    _sed_i "/\[User Prefs\]/a User JavaScript File=$OPERA_USERJS" "$OPERA_INI" 2>/dev/null
-    INI_CHANGED=1
-fi
-
-mkdir -p "$OPERA_USERJS"
-if [ -f "$USERJS_SRC" ]; then
-    cp "$USERJS_SRC" "$OPERA_USERJS/tweaks-menu.js"
-    JS_SIZE=$(wc -c < "$OPERA_USERJS/tweaks-menu.js" 2>/dev/null || echo "0")
-    log "tweaks-menu.js deployed ($JS_SIZE bytes)"
+sleep 2
+WIFI_IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | sed 's/.*inet addr:\([^ ]*\).*/\1/')
+if [ -n "$WIFI_IP" ]; then
+    log "WiFi AP active: $WIFI_IP"
 else
-    log "FATAL: tweaks-menu.js not found on USB at $USERJS_SRC"
-    mount -o remount,ro / 2>/dev/null
-    result "E_NOFILE" "tweaks-menu.js not found on USB." "Re-create the USB stick with prepare-usb.sh." ""
-    exit 1
+    log "WARNING: WiFi AP may not have started (no IP on wlan0)"
 fi
 
-# ── Verify deployment ─────────────────────────────────────────────
-log "--- deploy verification ---"
-log "opera.ini [User Prefs] section:"
-grep -A5 '\[User Prefs\]' "$OPERA_INI" 2>&1
-log "userjs dir:"
-ls -la "$OPERA_USERJS/" 2>&1
 log "tweaksd port 8035:"
 wget -q -O - http://127.0.0.1:8035/api/version 2>&1 || log "tweaksd not responding on port 8035"
 
-mount -o remount,ro / 2>/dev/null
-log "remount ro: rc=$?"
-
-# ── Activate UI ───────────────────────────────────────────────────
-# Opera 12 loads UserJS on each page navigation.
-# If opera.ini was changed (first install) → reboot needed for config.
-# If opera.ini was already set → overlay appears on next screen tap.
-# NEVER kill Opera — SM on this firmware does not restart it.
-if [ $INI_CHANGED -eq 1 ]; then
-    log "opera.ini was modified — reboot needed to activate UserJS"
-    "$DLG" --question --title "$TITLE" \
-        --text "Manager installed and running.\n\nReboot needed to activate UI overlay.\n(One-time only, next time no reboot.)\n\n$FACTS" \
-        --ok-label "Reboot Now" --cancel-label "Later"
-    if [ $? -eq 0 ]; then
-        log "User chose reboot to activate UI"
-        sync; sleep 2; reboot
-        exit 0
-    fi
-    log "User chose to reboot later"
-fi
+# ── Show connection dialog ────────────────────────────────────────
+"$DLG" --info --title "$TITLE" \
+    --text "Manager running.\n\nConnect phone to WiFi:\nSSID: MZD_TWEAKS\n\nOpen browser:\nhttp://192.168.53.1:8035\n\n$FACTS" \
+    --ok-label "OK"
+log "User dismissed connection dialog"
 
 # ══════════════════════════════════════════════════════════════════
-# DONE — popup is gone, Opera overlay takes over
+# DONE — WiFi AP active, phone UI available
 # ══════════════════════════════════════════════════════════════════
 log "=== Tweaks Manager ready ==="
 log "--- final state ---"
