@@ -222,13 +222,23 @@ fi
 
 log "State: installed=$INSTALLED running=$RUNNING cmu_ver=${CMU_VER:-none} usb_ver=$VERSION"
 
-# ── Already running → info and exit ────────────────────────────────
+# ── Already running → check if update needed ─────────────────────
 if [ $RUNNING -eq 1 ]; then
-    log "tweaksd already running (PID $TPID) — nothing to do"
-    "$DLG" --info --no-cancel --title "$TITLE" \
-        --text "Manager is already running.\n\n$FACTS"
-    log "User dismissed already-running dialog"
-    exit 0
+    if [ "$CMU_VER" = "$VERSION" ]; then
+        log "tweaksd already running (PID $TPID), same version — nothing to do"
+        "$DLG" --info --no-cancel --title "$TITLE" \
+            --text "Manager v$VERSION is already running.\n\n$FACTS"
+        log "User dismissed already-running dialog"
+        exit 0
+    else
+        log "tweaksd running (PID $TPID) but version mismatch: cmu=$CMU_VER usb=$VERSION — killing for update"
+        kill "$TPID" 2>/dev/null
+        sleep 1
+        kill -9 "$TPID" 2>/dev/null
+        rm -f /tmp/tweaksd.pid
+        RUNNING=0
+        log "Old tweaksd killed, proceeding with update"
+    fi
 fi
 
 # ── Version comparison (returns 0 if $1 > $2, 1 if equal, 2 if $1 < $2) ──
