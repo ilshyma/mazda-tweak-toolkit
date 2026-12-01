@@ -431,6 +431,17 @@ else
 fi
 
 # ══════════════════════════════════════════════════════════════════
+# CLEANUP LEGACY OPERA OVERLAY
+# ══════════════════════════════════════════════════════════════════
+OPERA_USERJS="/jci/opera/opera_dir/userjs/tweaks-menu.js"
+if [ -f "$OPERA_USERJS" ]; then
+    mount -o remount,rw / 2>/dev/null
+    rm -f "$OPERA_USERJS"
+    log "Removed legacy Opera overlay: $OPERA_USERJS"
+    mount -o remount,ro / 2>/dev/null
+fi
+
+# ══════════════════════════════════════════════════════════════════
 # ACTIVATE WIFI AP
 # ══════════════════════════════════════════════════════════════════
 log "Activating WiFi AP..."
