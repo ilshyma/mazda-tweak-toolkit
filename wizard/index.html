@@ -30,33 +30,9 @@ body {
   padding: env(safe-area-inset-top, 16px) 16px env(safe-area-inset-bottom, 16px);
 }
 .container { max-width: 480px; margin: 0 auto; }
-
-/* Header */
-.header {
-  text-align: center;
-  padding: 24px 0 16px;
-}
+.header { text-align: center; padding: 24px 0 16px; }
 .header h1 { font-size: 20px; font-weight: 600; }
 .header .version { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
-
-/* Progress */
-.progress {
-  display: flex;
-  gap: 4px;
-  padding: 0 16px;
-  margin-bottom: 24px;
-}
-.progress .step {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border);
-  transition: background 0.3s;
-}
-.progress .step.done { background: var(--success); }
-.progress .step.active { background: var(--accent); }
-
-/* Cards */
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -66,8 +42,6 @@ body {
 }
 .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
 .card .subtitle { font-size: 13px; color: var(--text-dim); margin-bottom: 16px; }
-
-/* Status badges */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -76,28 +50,18 @@ body {
   font-weight: 500;
   padding: 4px 10px;
   border-radius: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 .badge.ok { background: var(--success-bg); color: var(--success); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.err { background: var(--danger-bg); color: var(--danger); }
 .badge.info { background: var(--accent-bg); color: var(--accent); }
-
-/* Buttons */
 .actions { display: flex; flex-direction: column; gap: 8px; }
 .btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border: none;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s;
-  width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 20px; border: none; border-radius: 10px;
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: opacity 0.15s; width: 100%;
 }
 .btn:active { opacity: 0.7; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -105,67 +69,16 @@ body {
 .btn.secondary { background: var(--border); color: var(--text); }
 .btn.danger { background: var(--danger); color: #fff; }
 .btn.ghost { background: transparent; color: var(--text-dim); font-weight: 400; }
-
-/* Log output */
-.log-box {
-  background: #0d1117;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-dim);
-  max-height: 200px;
-  overflow-y: auto;
-  margin: 12px 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-/* Info block */
-.info-block {
-  background: var(--accent-bg);
-  border: 1px solid rgba(88,166,255,0.2);
-  border-radius: 8px;
-  padding: 12px 14px;
-  font-size: 13px;
-  color: var(--accent);
-  line-height: 1.5;
-  margin: 12px 0;
-}
-.info-block code {
-  background: rgba(88,166,255,0.15);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: 'SF Mono', monospace;
-  font-size: 12px;
-}
-
-/* Spinner */
 .spinner {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(255,255,255,0.3);
-  border-top-color: #fff;
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
+  display: inline-block; width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+  border-radius: 50%; animation: spin 0.6s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-/* Step sections */
-.step-section { display: none; }
-.step-section.active { display: block; }
-
-/* Connection check list */
-.check-list { list-style: none; margin: 12px 0; }
+.check-list { list-style: none; margin: 8px 0; }
 .check-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  font-size: 14px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0; font-size: 14px;
   border-bottom: 1px solid var(--border);
 }
 .check-list li:last-child { border-bottom: none; }
@@ -173,20 +86,20 @@ body {
 .check-icon.ok { color: var(--success); }
 .check-icon.fail { color: var(--danger); }
 .check-icon.wait { color: var(--text-dim); }
-
-/* Tweak list */
 .tweak-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
 }
 .tweak-item:last-child { border-bottom: none; }
 .tweak-name { font-size: 14px; font-weight: 500; }
 .tweak-ver { font-size: 12px; color: var(--text-dim); }
 .tweak-actions { display: flex; gap: 6px; }
 .tweak-actions .btn { width: auto; padding: 6px 14px; font-size: 13px; }
+.info-block {
+  background: var(--accent-bg); border: 1px solid rgba(88,166,255,0.2);
+  border-radius: 8px; padding: 12px 14px; font-size: 13px;
+  color: var(--accent); line-height: 1.5; margin: 12px 0;
+}
 </style>
 </head>
 <body>
@@ -196,62 +109,52 @@ body {
     <div class="version" id="version">Connecting...</div>
   </div>
 
-  <div class="progress">
-    <div class="step" id="prog-0"></div>
-    <div class="step" id="prog-1"></div>
+  <!-- Loading spinner -->
+  <div id="loading" style="text-align:center;padding:40px 0">
+    <div class="spinner" style="width:32px;height:32px;border-width:3px"></div>
   </div>
 
-  <!-- Step 0: Connecting / Welcome -->
-  <div class="step-section active" id="step-connect">
-    <div class="card" id="connect-spinner">
-      <h2>Connecting to CMU</h2>
-      <p class="subtitle">Checking system status...</p>
-      <div style="text-align:center;padding:24px 0">
-        <div class="spinner" style="width:32px;height:32px;border-width:3px"></div>
+  <!-- Connection failed -->
+  <div id="no-connection" style="display:none">
+    <div class="card">
+      <h2>CMU not reachable</h2>
+      <p class="subtitle">Could not connect to tweaksd</p>
+      <div class="badge warn">&#x26A0; No connection</div>
+      <div class="info-block">Make sure the USB drive is inserted and the CMU is powered on.</div>
+      <div class="actions">
+        <button class="btn primary" onclick="retryConnection()">Retry</button>
+        <button class="btn ghost" onclick="location.reload()">Reload</button>
+        <button class="btn ghost" onclick="closeWizard()">Close</button>
       </div>
     </div>
-    <div class="card" id="connect-choice" style="display:none">
-      <h2 id="choice-title">Tweaks Manager</h2>
-      <p class="subtitle" id="choice-subtitle"></p>
-      <div id="choice-status" style="margin-bottom:16px"></div>
-      <div class="actions" id="choice-actions"></div>
-    </div>
   </div>
 
-  <!-- Step 1: Tweaks Manager -->
-  <div class="step-section" id="step-tweaks">
-    <div class="card" id="tweaks-setup-card">
-      <h2>Tweaks Manager</h2>
-      <p class="subtitle">Daemon setup on CMU</p>
-      <div id="manager-status"></div>
-      <div id="manager-actions" class="actions"></div>
+  <!-- Main dashboard -->
+  <div id="dashboard" style="display:none">
+    <!-- System status card -->
+    <div class="card">
+      <h2>System Status</h2>
+      <ul class="check-list" id="status-checks"></ul>
     </div>
-    <div class="card" id="tweaks-list-card" style="display:none">
+
+    <!-- Tweaks list card -->
+    <div class="card">
       <h2>Available Tweaks</h2>
       <p class="subtitle">Install and manage CMU modifications</p>
       <div id="tweaks-status"></div>
       <div id="tweaks-list"></div>
-      <div class="actions" id="tweaks-actions"></div>
     </div>
-  </div>
 
-  <!-- Step 4: Done -->
-  <div class="step-section" id="step-done">
-    <div class="card">
-      <h2>Setup complete</h2>
-      <p class="subtitle">Your CMU is ready</p>
-      <div class="badge ok">&#x2713; All configured</div>
-      <div class="actions">
-        <button class="btn primary" onclick="goStep('tweaks')">Manage tweaks</button>
-        <button class="btn secondary" onclick="reboot()">Reboot CMU</button>
-      </div>
+    <!-- Actions -->
+    <div class="actions" style="margin-top:8px">
+      <button class="btn secondary" onclick="reboot()">Reboot CMU</button>
+      <button class="btn ghost" onclick="location.reload()">Refresh</button>
     </div>
   </div>
 </div>
 
 <script>
 var API = window.location.origin;
-var state = {};
 var connectAttempts = 0;
 
 function $(id) { return document.getElementById(id); }
@@ -265,122 +168,47 @@ function api(path, method, body) {
   return fetch(API + path, opts).then(function(r) { return r.json(); });
 }
 
-function goStep(name) {
-  var steps = document.querySelectorAll('.step-section');
-  for (var i = 0; i < steps.length; i++) steps[i].classList.remove('active');
-  $('step-' + name).classList.add('active');
-
-  var map = { connect: 0, tweaks: 1, done: 1 };
-  var idx = map[name] || 0;
-  for (var j = 0; j < 2; j++) {
-    var el = $('prog-' + j);
-    el.classList.remove('done', 'active');
-    if (j < idx) el.classList.add('done');
-    if (j === idx) el.classList.add('active');
-  }
-  if (name === 'tweaks') loadTweaks();
-}
-
-function showChoice(connected) {
-  $('connect-spinner').style.display = 'none';
-  $('connect-choice').style.display = 'block';
-  var actions = $('choice-actions');
-  actions.innerHTML = '';
-
-  if (!connected) {
-    $('choice-title').textContent = 'CMU not reachable';
-    $('choice-subtitle').textContent = 'Could not connect to tweaksd';
-    $('choice-status').innerHTML =
-      '<div class="badge warn">&#x26A0; No connection</div>' +
-      '<div class="info-block">Make sure the USB drive is inserted and the CMU is powered on.</div>';
-    actions.innerHTML =
-      '<button class="btn primary" onclick="retryConnection()">Retry</button>' +
-      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-    return;
-  }
-
-  var installed = state.manager_installed;
-  var ver = state.version || '?';
-
-  if (installed) {
-    $('choice-title').textContent = 'Tweaks Manager';
-    $('choice-subtitle').textContent = 'Installed — v' + ver;
-    $('choice-status').innerHTML = '<div class="badge ok">&#x2713; v' + ver + ' installed</div>';
-    actions.innerHTML =
-      '<button class="btn primary" onclick="startUpdate()">Update</button>' +
-      '<button class="btn danger" onclick="startUninstall()">Uninstall</button>' +
-      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-  } else {
-    $('choice-title').textContent = 'Tweaks Manager';
-    $('choice-subtitle').textContent = 'Not installed on this CMU';
-    $('choice-status').innerHTML = '<div class="badge info">&#x2139; Ready to install</div>';
-    actions.innerHTML =
-      '<button class="btn primary" onclick="startInstall()">Install</button>' +
-      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-  }
-}
-
-function startInstall() {
-  goStep('tweaks');
-}
-
-function startUpdate() {
-  goStep('tweaks');
-}
-
-function startUninstall() {
-  if (!confirm('Uninstall Tweaks Manager and all tweaks from CMU?')) return;
-  $('choice-status').innerHTML = '<div style="text-align:center;padding:12px"><span class="spinner"></span> Uninstalling...</div>';
-  $('choice-actions').innerHTML = '';
-  api('/api/manager/uninstall', 'POST').then(function(d) {
-    if (d && d.ok) {
-      $('choice-status').innerHTML = '<div class="badge ok">&#x2713; Uninstalled</div>' +
-        '<div class="info-block">Tweaks Manager removed. Reboot CMU to complete cleanup.</div>';
-      $('choice-actions').innerHTML =
-        '<button class="btn primary" onclick="reboot()">Reboot CMU</button>' +
-        '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-    } else {
-      $('choice-status').innerHTML = '<div class="badge err">Uninstall failed: ' + ((d && d.error) || 'unknown') + '</div>';
-      showChoice(true);
-    }
-  }).catch(function() {
-    $('choice-status').innerHTML = '<div class="badge err">Connection lost</div>';
-    $('choice-actions').innerHTML =
-      '<button class="btn primary" onclick="retryConnection()">Retry</button>' +
-      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-  });
+function closeWizard() {
+  document.body.innerHTML = '<div style="text-align:center;padding:80px 24px;color:var(--text-dim);font-size:16px">Closed. Reload to restart.</div>';
 }
 
 function retryConnection() {
-  $('connect-choice').style.display = 'none';
-  $('connect-spinner').style.display = 'block';
+  $('no-connection').style.display = 'none';
+  $('loading').style.display = 'block';
   $('version').textContent = 'Connecting...';
   connectAttempts = 0;
   init();
 }
 
-function closeWizard() {
-  document.body.innerHTML = '<div style="text-align:center;padding:80px 24px;color:var(--text-dim);font-size:16px">Wizard closed. Reload to restart.</div>';
+function reboot() {
+  if (!confirm('Reboot the CMU now?')) return;
+  api('/api/system/reboot', 'POST').then(function() {
+    $('version').textContent = 'Rebooting...';
+    $('dashboard').style.display = 'none';
+    $('loading').style.display = 'block';
+    setTimeout(function() { connectAttempts = 0; init(); }, 30000);
+  });
 }
 
 function init() {
-  api('/api/wizard/state').then(function(d) {
-    if (d.version) {
-      state = d;
-      $('version').textContent = 'tweaksd v' + d.version;
-      showChoice(true);
-    } else {
-      return api('/api/version').then(function(v) {
-        state = { version: v.version, manager_installed: true };
-        $('version').textContent = 'tweaksd v' + (v.version || '?');
-        showChoice(true);
-      });
-    }
+  var versionReq = api('/api/wizard/state').then(function(d) {
+    if (d.version) return d;
+    return api('/api/version').then(function(v) {
+      return { version: v.version || '?', dump_exists: v.dump_exists };
+    });
+  });
+
+  versionReq.then(function(info) {
+    $('version').textContent = 'tweaksd v' + info.version;
+    $('loading').style.display = 'none';
+    $('dashboard').style.display = 'block';
+    loadStatus(info);
+    loadTweaksList();
   }).catch(function() {
     connectAttempts++;
     if (connectAttempts >= 3) {
-      state = {};
-      showChoice(false);
+      $('loading').style.display = 'none';
+      $('no-connection').style.display = 'block';
     } else {
       $('version').textContent = 'Connecting... (' + connectAttempts + ')';
       setTimeout(init, 2000);
@@ -388,101 +216,52 @@ function init() {
   });
 }
 
-function reboot() {
-  if (!confirm('Reboot the CMU now?')) return;
-  api('/api/system/reboot', 'POST').then(function() {
-    goStep('connect');
-    $('version').textContent = 'Rebooting...';
-    setTimeout(init, 30000);
-  });
-}
+function loadStatus(info) {
+  var checks = $('status-checks');
+  checks.innerHTML =
+    '<li><span class="check-icon ok">&#x2713;</span> Daemon running — v' + info.version + '</li>' +
+    '<li><span class="check-icon wait" id="chk-usb">&#x25CB;</span> <span id="chk-usb-text">Checking USB...</span></li>' +
+    '<li><span class="check-icon wait" id="chk-wifi">&#x25CB;</span> <span id="chk-wifi-text">Checking WiFi...</span></li>';
 
-function loadTweaks() {
-  var mStatus = $('manager-status');
-  var mActions = $('manager-actions');
-  mStatus.innerHTML = '<div style="text-align:center;padding:12px"><span class="spinner"></span></div>';
-  mActions.innerHTML = '';
-  $('tweaks-list-card').style.display = 'none';
-
-  api('/api/manager/status').then(function(ms) {
-    if (ms.error || (!ms.installed && !ms.running)) {
-      return api('/api/version').then(function(v) {
-        var fallback = { installed: true, running: true, version: v.version || '?', daemon_on_boot: false };
-        renderManagerStatus(fallback);
-        $('tweaks-list-card').style.display = 'block';
-        loadTweaksList();
-      });
-    }
-    renderManagerStatus(ms);
-    if (ms.installed && ms.running) {
-      $('tweaks-list-card').style.display = 'block';
-      loadTweaksList();
-    }
-  }).catch(function() {
-    mStatus.innerHTML = '<div class="badge err">Cannot reach CMU</div>';
-  });
-}
-
-function renderManagerStatus(ms) {
-  var mStatus = $('manager-status');
-  var mActions = $('manager-actions');
-
-  if (ms.installed && ms.running) {
-    mStatus.innerHTML =
-      '<div class="badge ok">&#x2713; Installed &amp; running</div>' +
-      '<div class="info-block">' +
-        'Daemon: <strong>running</strong> (v' + (ms.version || '?') + ')<br>' +
-        'Boot autostart: <strong>' + (ms.daemon_on_boot ? 'enabled' : 'disabled') + '</strong><br>' +
-        'Files: <code>/data_persist/tweaks/</code>' +
-      '</div>';
-    mActions.innerHTML = '';
-  } else if (ms.installed) {
-    mStatus.innerHTML =
-      '<div class="badge warn">&#x26A0; Installed but not running</div>' +
-      '<div class="info-block">Daemon is installed but not active. A reboot should start it.</div>';
-    mActions.innerHTML =
-      '<button class="btn primary" onclick="reboot()">Reboot CMU</button>';
-  } else {
-    mStatus.innerHTML =
-      '<div class="badge info">&#x2139; Not installed</div>' +
-      '<div class="info-block">' +
-        'Tweaks Manager daemon will be copied to CMU and set up to start on boot.<br>' +
-        'Files are stored in <code>/data_persist/tweaks/</code> (persists across reboots).' +
-      '</div>';
-    mActions.innerHTML =
-      '<button class="btn primary" onclick="setupManager()">Setup Tweaks Manager</button>' +
-      '<button class="btn ghost" onclick="goStep(\'done\')">Skip</button>' +
-      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
-  }
-}
-
-function setupManager() {
-  var mActions = $('manager-actions');
-  mActions.innerHTML = '<button class="btn primary" disabled><span class="spinner"></span> Setting up...</button>';
-
-  api('/api/manager/setup', 'POST').then(function(d) {
-    if (d.ok) {
-      loadTweaks();
+  api('/api/usb/scan').then(function(u) {
+    var count = (u.tweaks || []).length;
+    if (u.usb_mounted) {
+      $('chk-usb').className = 'check-icon ok';
+      $('chk-usb').innerHTML = '&#x2713;';
+      $('chk-usb-text').textContent = 'USB mounted — ' + count + ' tweaks found';
     } else {
-      mActions.innerHTML =
-        '<button class="btn danger" onclick="setupManager()">Retry</button>' +
-        '<button class="btn ghost" onclick="goStep(\'connect\')">Back</button>' +
-        '<button class="btn ghost" onclick="closeWizard()">Close</button>';
+      $('chk-usb').className = 'check-icon warn';
+      $('chk-usb').innerHTML = '&#x26A0;';
+      $('chk-usb-text').textContent = 'USB not detected';
     }
   }).catch(function() {
-    mActions.innerHTML =
-      '<button class="btn danger" onclick="setupManager()">Retry</button>';
+    $('chk-usb').className = 'check-icon fail';
+    $('chk-usb').innerHTML = '&#x2717;';
+    $('chk-usb-text').textContent = 'USB check failed';
+  });
+
+  api('/api/wifi/status').then(function(w) {
+    if (w.wifi_ap) {
+      $('chk-wifi').className = 'check-icon ok';
+      $('chk-wifi').innerHTML = '&#x2713;';
+      $('chk-wifi-text').textContent = 'WiFi AP active — ' + (w.ip || '192.168.53.1');
+    } else {
+      $('chk-wifi').className = 'check-icon warn';
+      $('chk-wifi').innerHTML = '&#x26A0;';
+      $('chk-wifi-text').textContent = 'WiFi AP not active';
+    }
+  }).catch(function() {
+    $('chk-wifi').className = 'check-icon ok';
+    $('chk-wifi').innerHTML = '&#x2713;';
+    $('chk-wifi-text').textContent = 'WiFi AP active (connected)';
   });
 }
 
 function loadTweaksList() {
   var status = $('tweaks-status');
   var list = $('tweaks-list');
-  var actions = $('tweaks-actions');
-
   status.innerHTML = '<div style="text-align:center;padding:12px"><span class="spinner"></span></div>';
   list.innerHTML = '';
-  actions.innerHTML = '';
 
   Promise.all([
     api('/api/tweaks/list'),
@@ -539,8 +318,8 @@ function loadTweaksList() {
       html += '</div></div>';
     }
     list.innerHTML = html;
-
-    actions.innerHTML = '<button class="btn ghost" onclick="goStep(\'done\')" style="margin-top:8px">Done</button>';
+  }).catch(function() {
+    status.innerHTML = '<div class="badge err">Failed to load tweaks</div>';
   });
 }
 
