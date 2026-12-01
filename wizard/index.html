@@ -75,6 +75,21 @@ body {
   border-radius: 50%; animation: spin 0.6s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.progress-bar {
+  width: 100%; height: 6px; background: var(--border);
+  border-radius: 3px; overflow: hidden; margin: 12px 0 4px;
+}
+.progress-bar .fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), #79c0ff, var(--accent));
+  background-size: 200% 100%;
+  animation: progress-pulse 1.5s ease-in-out infinite;
+}
+@keyframes progress-pulse {
+  0% { background-position: 100% 0; width: 30%; }
+  50% { width: 70%; }
+  100% { background-position: 0 0; width: 30%; }
+}
 .check-list { list-style: none; margin: 8px 0; }
 .check-list li {
   display: flex; align-items: center; gap: 8px;
@@ -145,6 +160,14 @@ body {
       <div id="tweaks-list"></div>
     </div>
 
+    <!-- CMU Dump card -->
+    <div class="card">
+      <h2>CMU Dump</h2>
+      <p class="subtitle">Save a copy of CMU system files to USB</p>
+      <div id="dump-status"></div>
+      <div id="dump-actions"></div>
+    </div>
+
     <!-- Actions -->
     <div class="actions" style="margin-top:8px">
       <button class="btn secondary" onclick="reboot()">Reboot CMU</button>
@@ -204,6 +227,7 @@ function init() {
     $('dashboard').style.display = 'block';
     loadStatus(info);
     loadTweaksList();
+    loadDumpStatus();
   }).catch(function() {
     connectAttempts++;
     if (connectAttempts >= 3) {
@@ -344,6 +368,69 @@ function uninstallTweak(id) {
     } else {
       if (item) item.innerHTML = '<button class="btn danger" onclick="uninstallTweak(\'' + id + '\')">Retry</button>';
     }
+  });
+}
+
+function loadDumpStatus() {
+  var status = $('dump-status');
+  var actions = $('dump-actions');
+  status.innerHTML = '<div style="text-align:center;padding:8px"><span class="spinner"></span></div>';
+  actions.innerHTML = '';
+
+  api('/api/dump/status').then(function(d) {
+    if (d.exists) {
+      status.innerHTML = '<div class="badge ok">&#x2713; Dump exists</div>' +
+        (d.path ? '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">' + d.path + '</div>' : '');
+      actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
+        '<button class="btn secondary" onclick="createDump()">Create New Dump</button></div>';
+    } else {
+      status.innerHTML = '<div class="badge warn">No dump found</div>' +
+        '<div class="info-block">A dump saves CMU system files to USB. Useful for diagnostics and recovery.</div>';
+      actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
+        '<button class="btn primary" onclick="createDump()">Create Dump</button></div>';
+    }
+  }).catch(function() {
+    status.innerHTML = '<div class="badge err">Could not check dump status</div>';
+    actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
+      '<button class="btn secondary" onclick="loadDumpStatus()">Retry</button></div>';
+  });
+}
+
+function createDump() {
+  var status = $('dump-status');
+  var actions = $('dump-actions');
+
+  var msgs = ['Copying system files...', 'Saving firmware info...', 'Writing to USB...', 'Almost done...'];
+  var msgIdx = 0;
+
+  status.innerHTML = '<div class="badge info"><span class="spinner"></span> ' + msgs[0] + '</div>' +
+    '<div class="progress-bar"><div class="fill"></div></div>' +
+    '<div style="font-size:12px;color:var(--text-dim);margin-top:4px" id="dump-msg">' + msgs[0] + '</div>';
+  actions.innerHTML = '';
+
+  var msgTimer = setInterval(function() {
+    msgIdx++;
+    if (msgIdx < msgs.length) {
+      var el = $('dump-msg');
+      if (el) el.textContent = msgs[msgIdx];
+    }
+  }, 5000);
+
+  api('/api/dump/create', 'POST').then(function(d) {
+    clearInterval(msgTimer);
+    if (d.ok) {
+      status.innerHTML = '<div class="badge ok">&#x2713; Dump created successfully</div>';
+      loadDumpStatus();
+    } else {
+      status.innerHTML = '<div class="badge err">' + (d.error || 'Dump failed') + '</div>';
+      actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
+        '<button class="btn danger" onclick="createDump()">Retry</button></div>';
+    }
+  }).catch(function() {
+    clearInterval(msgTimer);
+    status.innerHTML = '<div class="badge err">Request failed</div>';
+    actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
+      '<button class="btn danger" onclick="createDump()">Retry</button></div>';
   });
 }
 
