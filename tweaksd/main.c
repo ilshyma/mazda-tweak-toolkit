@@ -10,7 +10,10 @@
 #include "usb.h"
 #include "log.h"
 
-#define PID_FILE    "/tmp/tweaksd.pid"
+#define PID_FILE         "/tmp/tweaksd.pid"
+#define PERSIST_DIR      "/data_persist/tweaks"
+#define PERSIST_BIN      PERSIST_DIR "/installer/tweaksd"
+#define PERSIST_AUTOSTART PERSIST_DIR "/autostart.sh"
 #ifndef VERSION
 #define VERSION     "2.0.0"
 #endif
@@ -258,7 +261,7 @@ static void handle_usb_scan(http_request_t *req) {
     char *json = malloc(json_cap);
     if (!json) { free(usb_list); http_respond_error(req, 500, "out of memory"); return; }
     int pos = snprintf(json, json_cap,
-        "{\"usb_mounted\":%s,\"mount_count\":%d,\"tweaks_dir\":%s,\"new_tweaks\":[",
+        "{\"usb_mounted\":%s,\"mount_count\":%d,\"tweaks_dir\":%s,\"tweaks\":[",
         mounts.count > 0 ? "true" : "false",
         mounts.count,
         has_tweaks ? "true" : "false");
@@ -355,6 +358,79 @@ static void handle_log_export(http_request_t *req) {
     }
 }
 
+/* ─── Wizard / Manager API ─── */
+
+static void handle_wizard_state(http_request_t *req) {
+    struct stat st;
+    int installed = (stat(PERSIST_BIN, &st) == 0 && (st.st_mode & S_IXUSR));
+    char json[256];
+    snprintf(json, sizeof(json),
+        "{\"version\":\"%s\",\"manager_installed\":%s}",
+        VERSION, installed ? "true" : "false");
+    http_respond_json(req, 200, json);
+}
+
+static void handle_manager_status(http_request_t *req) {
+    struct stat st;
+    int installed = (stat(PERSIST_BIN, &st) == 0 && (st.st_mode & S_IXUSR));
+    int daemon_on_boot = (stat(PERSIST_AUTOSTART, &st) == 0);
+    char json[256];
+    snprintf(json, sizeof(json),
+        "{\"installed\":%s,\"running\":true,\"version\":\"%s\",\"daemon_on_boot\":%s}",
+        installed ? "true" : "false",
+        VERSION,
+        daemon_on_boot ? "true" : "false");
+    http_respond_json(req, 200, json);
+}
+
+static void handle_manager_setup(http_request_t *req) {
+    system("mkdir -p " PERSIST_DIR "/installer " PERSIST_DIR "/tweaks " PERSIST_DIR "/backups");
+
+    char self_path[256];
+    ssize_t len = readlink("/proc/self/exe", self_path, sizeof(self_path) - 1);
+    if (len <= 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"cannot find binary\"}");
+        return;
+    }
+    self_path[len] = '\0';
+
+    char cmd[512];
+    snprintf(cmd, sizeof(cmd), "cp '%s' '%s' && chmod 755 '%s'",
+             self_path, PERSIST_BIN, PERSIST_BIN);
+    if (system(cmd) != 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"copy failed\"}");
+        return;
+    }
+
+    FILE *f = fopen(PERSIST_AUTOSTART, "w");
+    if (f) {
+        fprintf(f, "#!/bin/sh\n" PERSIST_BIN " &\n");
+        fclose(f);
+        system("chmod 755 " PERSIST_AUTOSTART);
+    }
+
+    struct stat st;
+    if (stat(PERSIST_BIN, &st) == 0) {
+        tweaksd_log("MANAGER", "setup", "installed to " PERSIST_DIR);
+        http_respond_json(req, 200, "{\"ok\":true}");
+    } else {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"verification failed\"}");
+    }
+}
+
+static void handle_manager_uninstall(http_request_t *req) {
+    system("rm -f " PERSIST_AUTOSTART);
+    system("rm -f " PERSIST_BIN);
+
+    struct stat st;
+    if (stat(PERSIST_BIN, &st) != 0) {
+        tweaksd_log("MANAGER", "uninstall", "removed from " PERSIST_DIR);
+        http_respond_json(req, 200, "{\"ok\":true}");
+    } else {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"removal failed\"}");
+    }
+}
+
 /* ─── Lifecycle ─── */
 
 static void write_pidfile(void) {
@@ -422,6 +498,12 @@ int main(int argc, char **argv) {
 
     if (wizard_dir)
         httpd_set_static_dir(wizard_dir);
+
+    /* Wizard / Manager API */
+    httpd_add_route("/api/wizard/state",       HTTP_GET,  handle_wizard_state);
+    httpd_add_route("/api/manager/status",     HTTP_GET,  handle_manager_status);
+    httpd_add_route("/api/manager/setup",      HTTP_POST, handle_manager_setup);
+    httpd_add_route("/api/manager/uninstall",  HTTP_POST, handle_manager_uninstall);
 
     /* Status API */
     httpd_add_route("/api/ssh/check",          HTTP_GET,  handle_ssh_check);

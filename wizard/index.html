@@ -435,7 +435,8 @@ function renderManagerStatus(ms) {
       '</div>';
     mActions.innerHTML =
       '<button class="btn primary" onclick="setupManager()">Setup Tweaks Manager</button>' +
-      '<button class="btn ghost" onclick="goStep(\'done\')">Skip</button>';
+      '<button class="btn ghost" onclick="goStep(\'done\')">Skip</button>' +
+      '<button class="btn ghost" onclick="closeWizard()">Close</button>';
   }
 }
 
@@ -448,7 +449,9 @@ function setupManager() {
       loadTweaks();
     } else {
       mActions.innerHTML =
-        '<button class="btn danger" onclick="setupManager()">Retry</button>';
+        '<button class="btn danger" onclick="setupManager()">Retry</button>' +
+        '<button class="btn ghost" onclick="goStep(\'connect\')">Back</button>' +
+        '<button class="btn ghost" onclick="closeWizard()">Close</button>';
     }
   }).catch(function() {
     mActions.innerHTML =
