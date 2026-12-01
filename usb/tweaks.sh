@@ -478,9 +478,21 @@ fi
 log "tweaksd port 8035:"
 wget -q -O - http://127.0.0.1:8035/api/version 2>&1 || log "tweaksd not responding on port 8035"
 
+# ── Detect SSID ──────────────────────────────────────────────────
+WIFI_SSID=""
+for _hconf in /tmp/hostapd*.conf /etc/hostapd*.conf /jci/settings/hostapd*.conf; do
+    [ -f "$_hconf" ] && WIFI_SSID=$(grep -m1 '^ssid=' "$_hconf" 2>/dev/null | cut -d= -f2)
+    [ -n "$WIFI_SSID" ] && break
+done
+[ -z "$WIFI_SSID" ] && WIFI_SSID=$(iwconfig wlan0 2>/dev/null | grep -o 'ESSID:"[^"]*"' | cut -d'"' -f2)
+[ -z "$WIFI_SSID" ] && WIFI_SSID="(check WiFi settings)"
+log "Detected SSID: $WIFI_SSID"
+
+WIFI_URL="http://${WIFI_IP:-192.168.53.1}:8035"
+
 # ── Show connection dialog ────────────────────────────────────────
 "$DLG" --info --title "$TITLE" \
-    --text "Manager running.\n\nConnect phone to WiFi:\nSSID: MZD_TWEAKS\n\nOpen browser:\nhttp://192.168.53.1:8035\n\n$FACTS" \
+    --text "Manager running.\n\nConnect phone to WiFi:\nSSID: $WIFI_SSID\n\nOpen browser:\n$WIFI_URL\n\n$FACTS" \
     --ok-label "OK"
 log "User dismissed connection dialog"
 
