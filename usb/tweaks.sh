@@ -408,16 +408,17 @@ fi
 log "Starting tweaksd from CMU install..."
 panel "Starting daemon..."
 
-"$CMU_TWEAKSD" </dev/null >/dev/null 2>&1
+WIZARD_DIR="$MYDIR/wizard"
+"$CMU_TWEAKSD" -w "$WIZARD_DIR" </dev/null >/dev/null 2>&1
 sleep 2
 
 TPID=$(cat /tmp/tweaksd.pid 2>/dev/null)
 if [ -n "$TPID" ] && kill -0 "$TPID" 2>/dev/null; then
-    log "tweaksd running (PID $TPID) from $CMU_TWEAKSD"
+    log "tweaksd running (PID $TPID) from $CMU_TWEAKSD, wizard=$WIZARD_DIR"
     panel "tweaksd running"
 else
     log "CMU binary failed, trying USB binary as fallback..."
-    "$TWEAKSD_USB" </dev/null >/dev/null 2>&1
+    "$TWEAKSD_USB" -w "$WIZARD_DIR" </dev/null >/dev/null 2>&1
     sleep 2
     TPID=$(cat /tmp/tweaksd.pid 2>/dev/null)
     if [ -n "$TPID" ] && kill -0 "$TPID" 2>/dev/null; then

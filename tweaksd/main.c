@@ -384,8 +384,10 @@ static void daemonize(void) {
 
 int main(int argc, char **argv) {
     int foreground = 0;
+    const char *wizard_dir = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-f") == 0) foreground = 1;
+        else if (strcmp(argv[i], "-w") == 0 && i + 1 < argc) wizard_dir = argv[++i];
     }
 
     /* Check if another instance is already running */
@@ -417,6 +419,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "tweaksd: cannot bind to port %d\n", HTTP_PORT);
         return 1;
     }
+
+    if (wizard_dir)
+        httpd_set_static_dir(wizard_dir);
 
     /* Status API */
     httpd_add_route("/api/ssh/check",          HTTP_GET,  handle_ssh_check);
