@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tweaks Manager 2.0 — USB Runner
+# Tweaks Manager 3.0 — USB Runner
 # Flow: lock → log → snapshot → verify → detect state → menu → act.
 #   If running: show info, exit.
 #   If installed: Start Manager / Recovery / Close.
@@ -162,7 +162,8 @@ log "Snapshot saved"
 if [ -f "$MYDIR/MD5SUM" ]; then
     log "Verifying USB file integrity..."
     panel "Checking files..."
-    cd "$MYDIR" && md5sum -c MD5SUM > "$RUN/md5check.txt" 2>&1
+    cd "$MYDIR" && grep -v -E '\._|\.fseventsd|\.Spotlight|\.DS_Store|\.Trashes' MD5SUM \
+        | md5sum -c - > "$RUN/md5check.txt" 2>&1
     if [ $? -ne 0 ]; then
         log "FATAL: MD5 verification failed"
         cat "$RUN/md5check.txt"
