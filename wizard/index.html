@@ -365,9 +365,17 @@ function closeWizard() {
 
 function init() {
   api('/api/wizard/state').then(function(d) {
-    state = d;
-    $('version').textContent = 'tweaksd v' + (d.version || '?');
-    showChoice(true);
+    if (d.version) {
+      state = d;
+      $('version').textContent = 'tweaksd v' + d.version;
+      showChoice(true);
+    } else {
+      return api('/api/version').then(function(v) {
+        state = { version: v.version, manager_installed: true };
+        $('version').textContent = 'tweaksd v' + (v.version || '?');
+        showChoice(true);
+      });
+    }
   }).catch(function() {
     connectAttempts++;
     if (connectAttempts >= 3) {
@@ -397,6 +405,14 @@ function loadTweaks() {
   $('tweaks-list-card').style.display = 'none';
 
   api('/api/manager/status').then(function(ms) {
+    if (ms.error || (!ms.installed && !ms.running)) {
+      return api('/api/version').then(function(v) {
+        var fallback = { installed: true, running: true, version: v.version || '?', daemon_on_boot: false };
+        renderManagerStatus(fallback);
+        $('tweaks-list-card').style.display = 'block';
+        loadTweaksList();
+      });
+    }
     renderManagerStatus(ms);
     if (ms.installed && ms.running) {
       $('tweaks-list-card').style.display = 'block';
