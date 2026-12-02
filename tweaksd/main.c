@@ -148,6 +148,12 @@ static void handle_install(http_request_t *req) {
 
     refresh_tweak_list();
 
+    char depcheck[2048];
+    if (tweaks_check_depends(id, &current_list, depcheck, sizeof(depcheck))) {
+        http_respond_json(req, 409, depcheck);
+        return;
+    }
+
     char conflicts[2048];
     tweaks_check_conflicts(id, &current_list, conflicts, sizeof(conflicts));
     if (strstr(conflicts, "\"type\"")) {
@@ -172,6 +178,15 @@ static void handle_uninstall(http_request_t *req) {
         http_respond_error(req, 400, "missing tweak id");
         return;
     }
+
+    refresh_tweak_list();
+
+    char rdeps[2048];
+    if (tweaks_check_rdeps(id, &current_list, rdeps, sizeof(rdeps))) {
+        http_respond_json(req, 409, rdeps);
+        return;
+    }
+
     char result[4096];
     tweaks_uninstall(id, result, sizeof(result));
     int ok = strstr(result, "\"ok\":true") != NULL;

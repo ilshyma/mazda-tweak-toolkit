@@ -51,6 +51,8 @@ int  tweaks_uninstall(const char *id, char *result, int resultlen);
 int  tweaks_update(const char *id, const tweak_list_t *list, char *result, int resultlen);
 int  tweaks_check_status(const char *id, char *result, int resultlen);
 int  tweaks_check_conflicts(const char *id, const tweak_list_t *list, char *result, int resultlen);
+int  tweaks_check_depends(const char *id, const tweak_list_t *list, char *result, int resultlen);
+int  tweaks_check_rdeps(const char *id, const tweak_list_t *list, char *result, int resultlen);
 int  tweaks_backup_files(const tweak_t *tweak);
 int  tweaks_restore_files(const char *id);
 void tweaks_list_to_json(const tweak_list_t *list, char *out, int outlen);

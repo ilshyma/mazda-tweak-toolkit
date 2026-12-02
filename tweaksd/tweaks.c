@@ -872,6 +872,80 @@ int tweaks_check_status(const char *id, char *result, int resultlen) {
     return 0;
 }
 
+int tweaks_check_depends(const char *id, const tweak_list_t *list,
+                          char *result, int resultlen) {
+    const tweak_t *tweak = NULL;
+    for (int i = 0; i < list->count; i++) {
+        if (strcmp(list->tweaks[i].id, id) == 0) {
+            tweak = &list->tweaks[i];
+            break;
+        }
+    }
+    if (!tweak || tweak->depends_count == 0) {
+        result[0] = '\0';
+        return 0;
+    }
+
+    char missing[1024] = "";
+    int mlen = 0;
+    for (int d = 0; d < tweak->depends_count; d++) {
+        int found = 0;
+        for (int i = 0; i < list->count; i++) {
+            if (list->tweaks[i].installed &&
+                strcmp(list->tweaks[i].id, tweak->depends_on[d]) == 0) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            if (mlen > 0 && mlen < (int)sizeof(missing) - 1)
+                missing[mlen++] = ',';
+            int w = snprintf(missing + mlen, sizeof(missing) - mlen,
+                "\"%s\"", tweak->depends_on[d]);
+            if (w > 0) mlen += w;
+        }
+    }
+
+    if (mlen > 0) {
+        snprintf(result, resultlen,
+            "{\"ok\":false,\"error\":\"missing dependencies\",\"missing\":[%s]}",
+            missing);
+        return 1;
+    }
+    result[0] = '\0';
+    return 0;
+}
+
+int tweaks_check_rdeps(const char *id, const tweak_list_t *list,
+                       char *result, int resultlen) {
+    char dependents[1024] = "";
+    int dlen = 0;
+
+    for (int i = 0; i < list->count; i++) {
+        if (!list->tweaks[i].installed) continue;
+        if (strcmp(list->tweaks[i].id, id) == 0) continue;
+        for (int d = 0; d < list->tweaks[i].depends_count; d++) {
+            if (strcmp(list->tweaks[i].depends_on[d], id) == 0) {
+                if (dlen > 0 && dlen < (int)sizeof(dependents) - 1)
+                    dependents[dlen++] = ',';
+                int w = snprintf(dependents + dlen, sizeof(dependents) - dlen,
+                    "\"%s\"", list->tweaks[i].id);
+                if (w > 0) dlen += w;
+                break;
+            }
+        }
+    }
+
+    if (dlen > 0) {
+        snprintf(result, resultlen,
+            "{\"ok\":false,\"error\":\"other tweaks depend on this\",\"dependents\":[%s]}",
+            dependents);
+        return 1;
+    }
+    result[0] = '\0';
+    return 0;
+}
+
 int tweaks_check_conflicts(const char *id, const tweak_list_t *list,
                             char *result, int resultlen) {
     const tweak_t *tweak = NULL;
