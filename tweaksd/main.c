@@ -206,6 +206,24 @@ static void handle_update(http_request_t *req) {
         return;
     }
     refresh_tweak_list();
+
+    char depcheck[2048];
+    if (tweaks_check_depends(id, &current_list, depcheck, sizeof(depcheck))) {
+        http_respond_json(req, 409, depcheck);
+        return;
+    }
+
+    char conflicts[2048];
+    tweaks_check_conflicts(id, &current_list, conflicts, sizeof(conflicts));
+    if (strstr(conflicts, "\"type\"")) {
+        char resp[4096];
+        snprintf(resp, sizeof(resp),
+                 "{\"ok\":false,\"error\":\"conflicts detected\",\"details\":%s}",
+                 conflicts);
+        http_respond_json(req, 409, resp);
+        return;
+    }
+
     char result[4096];
     tweaks_update(id, &current_list, result, sizeof(result));
     int ok = strstr(result, "\"ok\":true") != NULL;

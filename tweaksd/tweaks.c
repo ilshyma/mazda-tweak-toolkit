@@ -366,7 +366,13 @@ static int restore_one_file(const char *filepath, const char *backup_dir, const 
     snprintf(src, sizeof(src), "%s/%s", backup_dir, flat);
 
     struct stat st;
-    if (stat(src, &st) != 0) return 0;
+    if (stat(src, &st) != 0) {
+        /* fallback: old-style basename backup */
+        const char *base = strrchr(filepath, '/');
+        base = base ? base + 1 : filepath;
+        snprintf(src, sizeof(src), "%s/%s", backup_dir, base);
+        if (stat(src, &st) != 0) return 0;
+    }
 
     char cmd[1024];
     char out[512];
@@ -900,9 +906,11 @@ int tweaks_check_depends(const char *id, const tweak_list_t *list,
         if (!found) {
             if (mlen > 0 && mlen < (int)sizeof(missing) - 1)
                 missing[mlen++] = ',';
-            int w = snprintf(missing + mlen, sizeof(missing) - mlen,
-                "\"%s\"", tweak->depends_on[d]);
-            if (w > 0) mlen += w;
+            int remain = (int)sizeof(missing) - mlen;
+            if (remain <= 1) break;
+            int w = snprintf(missing + mlen, remain, "\"%s\"", tweak->depends_on[d]);
+            if (w > 0 && w < remain) mlen += w;
+            else { mlen += (remain - 1); break; }
         }
     }
 
@@ -928,9 +936,11 @@ int tweaks_check_rdeps(const char *id, const tweak_list_t *list,
             if (strcmp(list->tweaks[i].depends_on[d], id) == 0) {
                 if (dlen > 0 && dlen < (int)sizeof(dependents) - 1)
                     dependents[dlen++] = ',';
-                int w = snprintf(dependents + dlen, sizeof(dependents) - dlen,
-                    "\"%s\"", list->tweaks[i].id);
-                if (w > 0) dlen += w;
+                int remain = (int)sizeof(dependents) - dlen;
+                if (remain <= 1) break;
+                int w = snprintf(dependents + dlen, remain, "\"%s\"", list->tweaks[i].id);
+                if (w > 0 && w < remain) dlen += w;
+                else { dlen += (remain - 1); break; }
                 break;
             }
         }
@@ -980,11 +990,17 @@ int tweaks_check_conflicts(const char *id, const tweak_list_t *list,
         }
     }
 
-    /* check file-level conflicts */
+    /* check file-level conflicts (skip tweaks in our depends_on chain) */
     for (int m = 0; m < tweak->modifies_count; m++) {
         for (int i = 0; i < list->count; i++) {
             if (!list->tweaks[i].installed) continue;
             if (strcmp(list->tweaks[i].id, id) == 0) continue;
+            int is_dep = 0;
+            for (int d = 0; d < tweak->depends_count; d++) {
+                if (strcmp(list->tweaks[i].id, tweak->depends_on[d]) == 0)
+                    { is_dep = 1; break; }
+            }
+            if (is_dep) continue;
             for (int om = 0; om < list->tweaks[i].modifies_count; om++) {
                 if (strcmp(tweak->modifies[m], list->tweaks[i].modifies[om]) == 0) {
                     if (clen > 1 && clen < (int)sizeof(conflicts) - 1)
