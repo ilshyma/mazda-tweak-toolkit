@@ -232,6 +232,12 @@ info "  trigger files copied (t, tweaks.sh, jci-autoupdate, dataRetrieval_config
   cp "$DIR/VERSION" /Volumes/MZD_TWEAKS/tweaks-manager/VERSION 2>/dev/null || true
   cp "$DIR/TWEAK_CONTRACT.md" /Volumes/MZD_TWEAKS/tweaks-manager/TWEAK_CONTRACT.md 2>/dev/null || true
 
+  # Wizard web UI (tweaksd serves it via -w flag)
+  if [ -d "$DIR/wizard" ]; then
+    mkdir -p /Volumes/MZD_TWEAKS/wizard
+    cp -R "$DIR/wizard/"* /Volumes/MZD_TWEAKS/wizard/
+  fi
+
   for tweak in "$DIR/tweaks/"*/; do
     name=$(basename "$tweak")
     mkdir -p "/Volumes/MZD_TWEAKS/tweaks-manager/tweaks/$name"
@@ -283,7 +289,8 @@ problems=0
 for f in t tweaks.sh jci-autoupdate dataRetrieval_config.txt \
          tweaks-manager/installer/tweaksd \
          tweaks-manager/lib/patch.sh \
-         tweaks-manager/jci-app/tweaks-menu.js; do
+         tweaks-manager/jci-app/tweaks-menu.js \
+         wizard/index.html; do
   if [ ! -e "/Volumes/MZD_TWEAKS/$f" ]; then
     err "  MISSING: $f"
     problems=$((problems+1))
