@@ -368,10 +368,12 @@ function loadTweaksList() {
 
   Promise.all([
     api('/api/tweaks/list'),
-    api('/api/usb/scan')
+    api('/api/usb/scan'),
+    api('/api/dump/status').catch(function() { return {}; })
   ]).then(function(results) {
     var installed = results[0].tweaks || [];
     var usb = results[1].tweaks || [];
+    var hasDump = !!(results[2] && results[2].exists);
     var installedIds = {};
     for (var i = 0; i < installed.length; i++) {
       installedIds[installed[i].id] = installed[i];
@@ -415,16 +417,27 @@ function loadTweaksList() {
         '<div class="tweak-ver">v' + esc(tw.version) + ' &mdash; ' + esc(tw.description || '') + '</div></div>' +
         '<div class="tweak-actions">';
       if (tw.installed && tw.update) {
-        html += '<button class="btn primary" onclick="updateTweak(\'' + safeId + '\')">Update</button>';
+        if (hasDump) {
+          html += '<button class="btn primary" onclick="updateTweak(\'' + safeId + '\')">Update</button>';
+        } else {
+          html += '<button class="btn primary" disabled title="Create a dump first">Update</button>';
+        }
         html += '<button class="btn secondary" onclick="uninstallTweak(\'' + safeId + '\')">Remove</button>';
       } else if (tw.installed) {
         html += '<button class="btn secondary" onclick="uninstallTweak(\'' + safeId + '\')">Remove</button>';
       } else {
-        html += '<button class="btn primary" onclick="installTweak(\'' + safeId + '\')">Install</button>';
+        if (hasDump) {
+          html += '<button class="btn primary" onclick="installTweak(\'' + safeId + '\')">Install</button>';
+        } else {
+          html += '<button class="btn primary" disabled title="Create a dump first">Install</button>';
+        }
       }
       html += '</div></div>';
     }
     list.innerHTML = html;
+    if (!hasDump) {
+      list.innerHTML += '<div class="info-block" style="margin-top:12px">Create a CMU dump before installing tweaks — it backs up system files for recovery.</div>';
+    }
   }).catch(function() {
     status.innerHTML = '<div class="badge err">Failed to load tweaks</div>';
   });
@@ -533,6 +546,7 @@ function createDump() {
       clearInterval(msgTimer);
       status.innerHTML = '<div class="badge ok">&#x2713; Dump created successfully</div>';
       loadDumpStatus();
+      loadTweaksList();
     },
     function(d) {
       clearInterval(msgTimer);

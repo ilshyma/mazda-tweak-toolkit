@@ -5,7 +5,7 @@
   "description": "Makes MiniView parking sensor overlay semi-transparent so it does not obscure the reverse camera. Full-screen sensor views stay opaque.",
   "author": "vic_bam85 / Diginix (MZD-AIO)",
   "min_firmware": "74.00.324",
-  "max_firmware": "74.00.324A",
+  "max_firmware": "74.00.333",
   "requires_reboot": false,
   "regions": ["EU", "NA"],
   "modifies": [

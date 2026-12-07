@@ -5,7 +5,7 @@
   "description": "Enables touchscreen input at any speed",
   "author": "Tweaks Manager",
   "min_firmware": "74.00.324",
-  "max_firmware": "74.00.324A",
+  "max_firmware": "74.00.333",
   "requires_reboot": true,
   "regions": ["EU", "NA"],
   "modifies": [

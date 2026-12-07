@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -11,6 +12,7 @@
 #include "log.h"
 
 static char firmware_version[32] = "";
+static char cmu_region[16] = "";
 static volatile int busy = 0;
 
 static int run_script(const char *cmd, char *output, int outlen) {
@@ -57,15 +59,35 @@ static void read_firmware_version(void) {
     if (!f) { strcpy(firmware_version, "unknown"); return; }
     char line[256];
     while (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\n\r")] = '\0';
         if (strncmp(line, "JCI_SW_VER=", 11) == 0) {
-            line[strcspn(line, "\n\r")] = '\0';
-            snprintf(firmware_version, sizeof(firmware_version), "%s", line + 11);
-            fclose(f);
-            return;
+            /* e.g. "MAZ_CMU-150_74.00.324A" → 74.00.324 */
+            char *val = line + 11;
+            if (*val == '"') val++;
+            char *p = strrchr(val, '_');
+            if (p) val = p + 1;
+            snprintf(firmware_version, sizeof(firmware_version), "%s", val);
+            int len = strlen(firmware_version);
+            while (len > 0 && (firmware_version[len - 1] == '"' ||
+                   (firmware_version[len - 1] >= 'A' && firmware_version[len - 1] <= 'Z')))
+                firmware_version[--len] = '\0';
+        } else if (strncmp(line, "JCI_SW_FLAVOR=", 14) == 0) {
+            /* e.g. "cmu150_EU" → EU */
+            char *val = line + 14;
+            if (*val == '"') val++;
+            char *p = strrchr(val, '_');
+            if (p) val = p + 1;
+            int len = strlen(val);
+            while (len > 0 && val[len - 1] == '"') len--;
+            if (len > 0 && len < (int)sizeof(cmu_region)) {
+                memcpy(cmu_region, val, len);
+                cmu_region[len] = '\0';
+            }
         }
     }
     fclose(f);
-    strcpy(firmware_version, "unknown");
+    if (!firmware_version[0])
+        strcpy(firmware_version, "unknown");
 }
 
 int tweaks_init(void) {
@@ -180,6 +202,33 @@ int tweak_parse_json(const char *path, tweak_t *tweak) {
         }
     }
     free(json);
+
+    /* validate firmware format (must be X.Y.Z) */
+    if (tweak->min_firmware[0]) {
+        int a, b, c;
+        if (sscanf(tweak->min_firmware, "%d.%d.%d", &a, &b, &c) != 3)
+            tweak->min_firmware[0] = '\0';
+    }
+    if (tweak->max_firmware[0]) {
+        int a, b, c;
+        if (sscanf(tweak->max_firmware, "%d.%d.%d", &a, &b, &c) != 3)
+            tweak->max_firmware[0] = '\0';
+    }
+    /* validate region codes (uppercase letters, 2-4 chars) */
+    for (int i = 0; i < tweak->region_count; i++) {
+        int valid = 1;
+        int len = strlen(tweak->regions[i]);
+        if (len < 2 || len > 4) valid = 0;
+        for (int j = 0; valid && tweak->regions[i][j]; j++)
+            if (tweak->regions[i][j] < 'A' || tweak->regions[i][j] > 'Z') valid = 0;
+        if (!valid) {
+            for (int j = i; j < tweak->region_count - 1; j++)
+                memcpy(tweak->regions[j], tweak->regions[j + 1], sizeof(tweak->regions[0]));
+            tweak->region_count--;
+            i--;
+        }
+    }
+
     return (tweak->id[0] && tweak->name[0] && tweak->version[0]) ? 0 : -1;
 }
 
@@ -490,6 +539,40 @@ int tweaks_install(const char *id, const tweak_list_t *list, char *result, int r
         snprintf(result, resultlen, "{\"ok\":false,\"error\":\"tweak not found\"}");
         return -1;
     }
+
+    if (firmware_version[0] && strcmp(firmware_version, "unknown") != 0) {
+        if (tweak->min_firmware[0] && version_compare(firmware_version, tweak->min_firmware) < 0) {
+            snprintf(result, resultlen,
+                "{\"ok\":false,\"error\":\"firmware %s too old (min %s)\"}",
+                firmware_version, tweak->min_firmware);
+            return -1;
+        }
+        if (tweak->max_firmware[0] && version_compare(firmware_version, tweak->max_firmware) > 0) {
+            snprintf(result, resultlen,
+                "{\"ok\":false,\"error\":\"firmware %s too new (max %s)\"}",
+                firmware_version, tweak->max_firmware);
+            return -1;
+        }
+    }
+
+    if (tweak->region_count > 0 && cmu_region[0]) {
+        int region_ok = 0;
+        for (int i = 0; i < tweak->region_count; i++) {
+            if (strcasecmp(tweak->regions[i], cmu_region) == 0) {
+                region_ok = 1;
+                break;
+            }
+        }
+        if (!region_ok) {
+            char esc_region[32];
+            json_escape(cmu_region, esc_region, sizeof(esc_region));
+            snprintf(result, resultlen,
+                "{\"ok\":false,\"error\":\"region %s not supported\"}",
+                esc_region);
+            return -1;
+        }
+    }
+
     const char *script_dir = tweak->source_path[0] ? tweak->source_path : tweak->local_path;
     if (!script_dir[0]) {
         snprintf(result, resultlen, "{\"ok\":false,\"error\":\"not set up (run setup first)\"}");

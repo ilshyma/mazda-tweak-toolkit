@@ -175,7 +175,9 @@ void http_respond(http_request_t *req, int status, const char *content_type,
                   const char *body) {
     char header[512];
     const char *reason = "OK";
-    if (status == 400) reason = "Bad Request";
+    if (status == 202) reason = "Accepted";
+    else if (status == 400) reason = "Bad Request";
+    else if (status == 403) reason = "Forbidden";
     else if (status == 404) reason = "Not Found";
     else if (status == 409) reason = "Conflict";
     else if (status == 500) reason = "Internal Server Error";

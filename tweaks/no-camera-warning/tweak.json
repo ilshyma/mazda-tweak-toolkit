@@ -5,7 +5,7 @@
   "description": "Removes the safety warning text overlay from the reverse camera view. All 46 language variants replaced with transparent 1x1 PNG",
   "author": "mazda-tweak-toolkit",
   "min_firmware": "59.00.502",
-  "max_firmware": "74.00.324A",
+  "max_firmware": "74.00.333",
   "requires_reboot": false,
   "regions": ["EU", "NA", "JP", "ADR"],
   "modifies": [

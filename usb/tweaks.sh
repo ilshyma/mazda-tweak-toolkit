@@ -202,10 +202,10 @@ fi
 
 # ── Firmware warning ────────────────────────────────────────────────
 FW_NUM=$(echo "$FW" | sed 's/[A-Za-z]*$//')
-if [ "$FW_NUM" != "74.00.324" ]; then
-    log "WARNING: firmware $FW — not 74.00.324"
+if [ "$FW_NUM" != "74.00.324" ] && [ "$FW_NUM" != "74.00.333" ]; then
+    log "WARNING: firmware $FW — not 74.00.324 or 74.00.333"
     "$DLG" --question --title "Check Firmware" \
-        --text "WARNING: Firmware $FW detected.\n\nTested only on 74.00.324.\nVerify your version before continuing.\n\n$FACTS" \
+        --text "WARNING: Firmware $FW detected.\n\nTested on 74.00.324 and 74.00.333.\nVerify your version before continuing.\n\n$FACTS" \
         --ok-label "Continue anyway" --cancel-label "Cancel"
     if [ $? -ne 0 ]; then
         log "User cancelled on FW warning"
@@ -238,14 +238,24 @@ log "State: installed=$INSTALLED running=$RUNNING cmu_ver=${CMU_VER:-none} usb_v
 # ── Already running → check if update needed ─────────────────────
 if [ $RUNNING -eq 1 ]; then
     if [ "$CMU_VER" = "$VERSION" ]; then
-        log "tweaksd already running (PID $TPID), same version — showing connection info"
+        log "tweaksd already running (PID $TPID), same version"
+        WIFI_IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | sed 's/.*inet addr:\([^ ]*\).*/\1/')
+        if [ -z "$WIFI_IP" ]; then
+            log "WiFi AP not active, activating..."
+            panel "Restarting WiFi..."
+            /jci/scripts/start_wifi.sh 2>/dev/null
+            /jci/scripts/jci-fw.sh stop 2>/dev/null
+            /jci/scripts/jci-wifiap.sh start 2>/dev/null
+            sleep 2
+            WIFI_IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | sed 's/.*inet addr:\([^ ]*\).*/\1/')
+            log "WiFi AP reactivated: IP=${WIFI_IP:-none}"
+        fi
         WIFI_SSID=""
         if [ -f /tmp/current-session-hostapd.conf ]; then
             WIFI_SSID=$(grep -m1 '^ssid=' /tmp/current-session-hostapd.conf 2>/dev/null | cut -d= -f2)
         fi
         [ -z "$WIFI_SSID" ] && WIFI_SSID=$(iwconfig wlan0 2>/dev/null | grep -o 'ESSID:"[^"]*"' | cut -d'"' -f2)
         [ -z "$WIFI_SSID" ] && WIFI_SSID="(check WiFi settings)"
-        WIFI_IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | sed 's/.*inet addr:\([^ ]*\).*/\1/')
         WIFI_URL="http://${WIFI_IP:-192.168.53.1}:8035"
         "$DLG" --info --no-cancel --title "$TITLE" \
             --text "Manager v$VERSION already running.\n\nWiFi: $WIFI_SSID\n$WIFI_URL\n\n$FACTS"

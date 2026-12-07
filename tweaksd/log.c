@@ -2,7 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include "log.h"
 #include "usb.h"
 
@@ -10,12 +13,17 @@ static void log_rotate(void) {
     struct stat st;
     if (stat(LOG_FILE, &st) != 0 || st.st_size < LOG_MAX_SIZE)
         return;
-    /* keep last ~256KB */
-    FILE *f = fopen(LOG_FILE, "r");
-    if (!f) return;
+    int fd = open(LOG_FILE, O_RDWR);
+    if (fd < 0) return;
+    flock(fd, LOCK_EX);
+    /* re-check after acquiring lock */
+    fstat(fd, &st);
+    if (st.st_size < LOG_MAX_SIZE) { close(fd); return; }
+
+    FILE *f = fdopen(fd, "r+");
+    if (!f) { close(fd); return; }
     long keep = 256 * 1024;
     fseek(f, st.st_size - keep, SEEK_SET);
-    /* align to next newline */
     int c;
     while ((c = fgetc(f)) != EOF && c != '\n') {}
     long start = ftell(f);
@@ -23,13 +31,12 @@ static void log_rotate(void) {
     char *buf = malloc(len + 1);
     if (!buf) { fclose(f); return; }
     long n = fread(buf, 1, len, f);
+
+    rewind(f);
+    ftruncate(fd, 0);
+    fprintf(f, "[LOG] rotated (%ld -> %ld bytes)\n", (long)st.st_size, n);
+    fwrite(buf, 1, n, f);
     fclose(f);
-    f = fopen(LOG_FILE, "w");
-    if (f) {
-        fprintf(f, "[LOG] rotated (%ld -> %ld bytes)\n", (long)st.st_size, n);
-        fwrite(buf, 1, n, f);
-        fclose(f);
-    }
     free(buf);
 }
 
@@ -37,6 +44,7 @@ void tweaksd_log(const char *op, const char *tweak_id, const char *detail) {
     log_rotate();
     FILE *f = fopen(LOG_FILE, "a");
     if (!f) return;
+    flock(fileno(f), LOCK_EX);
 
     time_t now = time(NULL);
     struct tm *tm = localtime(&now);
@@ -51,6 +59,7 @@ void tweaksd_log_output(const char *op, const char *tweak_id, const char *output
     if (!output || !output[0]) return;
     FILE *f = fopen(LOG_FILE, "a");
     if (!f) return;
+    flock(fileno(f), LOCK_EX);
 
     time_t now = time(NULL);
     struct tm *tm = localtime(&now);
@@ -74,6 +83,7 @@ int tweaksd_log_read(char *out, int outlen, int last_n) {
         snprintf(out, outlen, "{\"log\":[]}");
         return 0;
     }
+    flock(fileno(f), LOCK_SH);
 
     char lines[128][256];
     int total = 0;
