@@ -248,6 +248,12 @@ function runAsyncOp(apiPath, label, onOk, onFail) {
   });
 }
 
+function esc(s) {
+  var d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
 function closeWizard() {
   document.body.innerHTML = '<div style="text-align:center;padding:80px 24px;color:var(--text-dim);font-size:16px">Closed. Reload to restart.</div>';
 }
@@ -403,14 +409,18 @@ function loadTweaksList() {
     var html = '';
     for (var p = 0; p < allTweaks.length; p++) {
       var tw = allTweaks[p];
-      html += '<div class="tweak-item" id="tw-' + tw.id + '">' +
-        '<div><div class="tweak-name">' + tw.name + '</div>' +
-        '<div class="tweak-ver">v' + tw.version + ' &mdash; ' + tw.description + '</div></div>' +
+      var safeId = esc(tw.id);
+      html += '<div class="tweak-item" id="tw-' + safeId + '">' +
+        '<div><div class="tweak-name">' + esc(tw.name) + '</div>' +
+        '<div class="tweak-ver">v' + esc(tw.version) + ' &mdash; ' + esc(tw.description || '') + '</div></div>' +
         '<div class="tweak-actions">';
-      if (tw.installed) {
-        html += '<button class="btn secondary" onclick="uninstallTweak(\'' + tw.id + '\')">Remove</button>';
+      if (tw.installed && tw.update) {
+        html += '<button class="btn primary" onclick="updateTweak(\'' + safeId + '\')">Update</button>';
+        html += '<button class="btn secondary" onclick="uninstallTweak(\'' + safeId + '\')">Remove</button>';
+      } else if (tw.installed) {
+        html += '<button class="btn secondary" onclick="uninstallTweak(\'' + safeId + '\')">Remove</button>';
       } else {
-        html += '<button class="btn primary" onclick="installTweak(\'' + tw.id + '\')">Install</button>';
+        html += '<button class="btn primary" onclick="installTweak(\'' + safeId + '\')">Install</button>';
       }
       html += '</div></div>';
     }
@@ -420,15 +430,30 @@ function loadTweaksList() {
   });
 }
 
+function handleOpResult(result, id, retryFn) {
+  var item = document.querySelector('#tw-' + id + ' .tweak-actions');
+  if (result.reboot) {
+    if (confirm('Reboot required to complete. Reboot now?')) {
+      api('/api/system/reboot', 'POST');
+      $('version').textContent = 'Rebooting...';
+      $('dashboard').style.display = 'none';
+      $('loading').style.display = 'block';
+      setTimeout(function() { connectAttempts = 0; init(); }, 30000);
+      return;
+    }
+  }
+  loadTweaksList();
+}
+
 function installTweak(id) {
   var item = document.querySelector('#tw-' + id + ' .tweak-actions');
   if (item) item.innerHTML = '<button class="btn primary" disabled><span class="spinner"></span> Installing...</button>';
   runAsyncOp('/api/tweaks/install/' + id, 'Installing ' + id + '...',
-    function() { loadTweaksList(); },
+    function(r) { handleOpResult(r, id); },
     function(d) {
-      var msg = d.error || 'Install failed';
+      var msg = esc(d.error || 'Install failed');
       if (item) item.innerHTML = '<div style="font-size:12px;color:var(--danger);margin-bottom:6px">' + msg + '</div>' +
-        '<button class="btn danger" onclick="installTweak(\'' + id + '\')">Retry</button>';
+        '<button class="btn danger" onclick="installTweak(\'' + esc(id) + '\')">Retry</button>';
     }
   );
 }
@@ -437,11 +462,24 @@ function uninstallTweak(id) {
   var item = document.querySelector('#tw-' + id + ' .tweak-actions');
   if (item) item.innerHTML = '<button class="btn secondary" disabled><span class="spinner"></span> Removing...</button>';
   runAsyncOp('/api/tweaks/uninstall/' + id, 'Removing ' + id + '...',
-    function() { loadTweaksList(); },
+    function(r) { handleOpResult(r, id); },
     function(d) {
-      var msg = d.error || 'Uninstall failed';
+      var msg = esc(d.error || 'Uninstall failed');
       if (item) item.innerHTML = '<div style="font-size:12px;color:var(--danger);margin-bottom:6px">' + msg + '</div>' +
-        '<button class="btn danger" onclick="uninstallTweak(\'' + id + '\')">Retry</button>';
+        '<button class="btn danger" onclick="uninstallTweak(\'' + esc(id) + '\')">Retry</button>';
+    }
+  );
+}
+
+function updateTweak(id) {
+  var item = document.querySelector('#tw-' + id + ' .tweak-actions');
+  if (item) item.innerHTML = '<button class="btn primary" disabled><span class="spinner"></span> Updating...</button>';
+  runAsyncOp('/api/tweaks/update/' + id, 'Updating ' + id + '...',
+    function(r) { handleOpResult(r, id); },
+    function(d) {
+      var msg = esc(d.error || 'Update failed');
+      if (item) item.innerHTML = '<div style="font-size:12px;color:var(--danger);margin-bottom:6px">' + msg + '</div>' +
+        '<button class="btn danger" onclick="updateTweak(\'' + esc(id) + '\')">Retry</button>';
     }
   );
 }
@@ -455,7 +493,7 @@ function loadDumpStatus() {
   api('/api/dump/status').then(function(d) {
     if (d.exists) {
       status.innerHTML = '<div class="badge ok">&#x2713; Dump exists</div>' +
-        (d.path ? '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">' + d.path + '</div>' : '');
+        (d.path ? '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">' + esc(d.path) + '</div>' : '');
       actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
         '<button class="btn secondary" onclick="createDump()">Create New Dump</button></div>';
     } else {
@@ -498,7 +536,7 @@ function createDump() {
     },
     function(d) {
       clearInterval(msgTimer);
-      status.innerHTML = '<div class="badge err">' + (d.error || 'Dump failed') + '</div>';
+      status.innerHTML = '<div class="badge err">' + esc(d.error || 'Dump failed') + '</div>';
       actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
         '<button class="btn danger" onclick="createDump()">Retry</button></div>';
     }

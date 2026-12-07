@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "dump.h"
 #include "usb.h"
+#include "tweaks.h"
 
 int dump_exists(void) {
     struct stat st;
@@ -87,8 +88,10 @@ void dump_get_status(char *out, int outlen) {
             char path[MAX_PATH];
             if (fgets(path, sizeof(path), f)) {
                 path[strcspn(path, "\n")] = '\0';
+                char esc_path[MAX_PATH * 2];
+                json_escape(path, esc_path, sizeof(esc_path));
                 snprintf(out, outlen,
-                    "{\"exists\":true,\"path\":\"%s\"}", path);
+                    "{\"exists\":true,\"path\":\"%s\"}", esc_path);
             }
             fclose(f);
             return;

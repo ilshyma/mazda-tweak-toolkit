@@ -384,11 +384,14 @@ ssh_deploy() {
   $SSH 'mount -o remount,rw /' || { err "remount failed"; return 1; }
 
   info "2/5 · tweaksd daemon"
-  $SSH 'mkdir -p /data_persist/tweaks/installed /data_persist/tweaks/backups /data_persist/tweaks/scripts /data_persist/tweaks/lib'
-  push_file "$DIR/tweaksd/tweaksd" "/data_persist/tweaks/tweaksd" || problems=$((problems+1))
-  $SSH 'chmod 755 /data_persist/tweaks/tweaksd'
+  $SSH 'mkdir -p /data_persist/tweaks/installer /data_persist/tweaks/installed /data_persist/tweaks/backups /data_persist/tweaks/scripts /data_persist/tweaks/lib'
+  push_file "$DIR/tweaksd/tweaksd" "/data_persist/tweaks/installer/tweaksd" || problems=$((problems+1))
+  $SSH 'chmod 755 /data_persist/tweaks/installer/tweaksd'
   push_file "$DIR/lib/patch.sh" "/data_persist/tweaks/lib/patch.sh" || problems=$((problems+1))
   $SSH 'chmod 755 /data_persist/tweaks/lib/patch.sh'
+  local ver
+  ver=$(cat "$DIR/VERSION" 2>/dev/null | tr -d '[:space:]')
+  $SSH "echo '$ver' > /data_persist/tweaks/VERSION"
 
   info "3/5 · Opera userjs (settings icon)"
   $SSH 'mkdir -p /jci/opera/opera_dir/userjs'
@@ -436,13 +439,13 @@ ssh_deploy() {
         if [ -f "$PLIB" ]; then
           . "$PLIB"
           patch_begin "$STAGE_WIFI"
-          patch_append_block "tweaks:tweaksd-autostart" '"'"'/data_persist/tweaks/tweaksd 2>/dev/null'"'"'
+          patch_append_block "tweaks:tweaksd-autostart" '"'"'/data_persist/tweaks/installer/tweaksd 2>/dev/null'"'"'
           patch_commit
         else
           cat >> "$STAGE_WIFI" << "WIFIEOF"
 
 # tweaks:tweaksd-autostart:begin
-/data_persist/tweaks/tweaksd 2>/dev/null
+/data_persist/tweaks/installer/tweaksd 2>/dev/null
 # tweaks:tweaksd-autostart:end
 WIFIEOF
         fi
@@ -489,7 +492,7 @@ WIFIEOF
   if [ "$problems" -eq 0 ]; then
     ok "deploy complete"
     info "starting tweaksd..."
-    $SSH 'killall tweaksd 2>/dev/null; sleep 1; /data_persist/tweaks/tweaksd &' 2>/dev/null
+    $SSH 'killall tweaksd 2>/dev/null; sleep 1; /data_persist/tweaks/installer/tweaksd &' 2>/dev/null
     sleep 2
     local api
     api=$($SSH 'wget -q -O- http://127.0.0.1:8035/api/version 2>/dev/null || curl -s http://127.0.0.1:8035/api/version 2>/dev/null' 2>/dev/null)
@@ -509,7 +512,7 @@ ssh_validate() {
   hdr "Validate installation"
   $SSH '
     echo "── tweaksd ──"
-    echo "  binary: $([ -x /data_persist/tweaks/tweaksd ] && echo OK || echo MISSING)"
+    echo "  binary: $([ -x /data_persist/tweaks/installer/tweaksd ] && echo OK || echo MISSING)"
     echo "  running: $(pgrep tweaksd | wc -l)"
     echo "  API: $(wget -q -O- http://127.0.0.1:8035/api/version 2>/dev/null || curl -s http://127.0.0.1:8035/api/version 2>/dev/null || echo FAIL)"
     echo

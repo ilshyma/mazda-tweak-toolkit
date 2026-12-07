@@ -114,6 +114,10 @@ static int parse_request(int fd, http_request_t *req) {
         return -1;
     }
 
+    /* strip query string from path */
+    char *qmark = strchr(req->path, '?');
+    if (qmark) *qmark = '\0';
+
     char *body_start = strstr(buf, "\r\n\r\n");
     if (body_start) {
         body_start += 4;

@@ -238,9 +238,17 @@ log "State: installed=$INSTALLED running=$RUNNING cmu_ver=${CMU_VER:-none} usb_v
 # ── Already running → check if update needed ─────────────────────
 if [ $RUNNING -eq 1 ]; then
     if [ "$CMU_VER" = "$VERSION" ]; then
-        log "tweaksd already running (PID $TPID), same version — nothing to do"
+        log "tweaksd already running (PID $TPID), same version — showing connection info"
+        WIFI_SSID=""
+        if [ -f /tmp/current-session-hostapd.conf ]; then
+            WIFI_SSID=$(grep -m1 '^ssid=' /tmp/current-session-hostapd.conf 2>/dev/null | cut -d= -f2)
+        fi
+        [ -z "$WIFI_SSID" ] && WIFI_SSID=$(iwconfig wlan0 2>/dev/null | grep -o 'ESSID:"[^"]*"' | cut -d'"' -f2)
+        [ -z "$WIFI_SSID" ] && WIFI_SSID="(check WiFi settings)"
+        WIFI_IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | sed 's/.*inet addr:\([^ ]*\).*/\1/')
+        WIFI_URL="http://${WIFI_IP:-192.168.53.1}:8035"
         "$DLG" --info --no-cancel --title "$TITLE" \
-            --text "Manager v$VERSION is already running.\n\n$FACTS"
+            --text "Manager v$VERSION already running.\n\nWiFi: $WIFI_SSID\n$WIFI_URL\n\n$FACTS"
         log "User dismissed already-running dialog"
         exit 0
     else

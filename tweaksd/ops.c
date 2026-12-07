@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include "ops.h"
+#include "tweaks.h"
 
 static struct {
     int busy;
@@ -86,18 +87,24 @@ void ops_get_status(char *out, int outlen) {
         st.has_result = 0;
 
     if (st.busy) {
+        char esc_op[64], esc_id[128];
+        json_escape(st.op, esc_op, sizeof(esc_op));
+        json_escape(st.tweak_id, esc_id, sizeof(esc_id));
         if (st.tweak_id[0])
             snprintf(out, outlen,
                      "{\"busy\":true,\"op\":\"%s\",\"tweak_id\":\"%s\"}",
-                     st.op, st.tweak_id);
+                     esc_op, esc_id);
         else
             snprintf(out, outlen,
-                     "{\"busy\":true,\"op\":\"%s\"}", st.op);
+                     "{\"busy\":true,\"op\":\"%s\"}", esc_op);
     } else if (st.has_result) {
+        char esc_op[64], esc_id[128];
+        json_escape(st.done_op, esc_op, sizeof(esc_op));
+        json_escape(st.done_tweak, esc_id, sizeof(esc_id));
         snprintf(out, outlen,
                  "{\"busy\":false,\"last_op\":\"%s\",\"tweak_id\":\"%s\","
                  "\"last_result\":%s}",
-                 st.done_op, st.done_tweak, st.result);
+                 esc_op, esc_id, st.result);
     } else {
         snprintf(out, outlen, "{\"busy\":false}");
     }

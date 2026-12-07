@@ -59,5 +59,6 @@ void tweaks_list_to_json(const tweak_list_t *list, char *out, int outlen);
 int  tweak_parse_json(const char *path, tweak_t *tweak);
 int  version_compare(const char *a, const char *b);
 int  tweaks_export_backups(const char *usb_base);
+void json_escape(const char *src, char *dst, int dstlen);
 
 #endif

@@ -144,41 +144,37 @@ int tweak_parse_json(const char *path, tweak_t *tweak) {
         } else if (jsoneq(json, &tokens[i], "regions") == 0) {
             int arr_size = tokens[i + 1].size;
             i += 2;
-            for (int j = 0; j < arr_size && tweak->region_count < 8; j++) {
-                json_strcpy(tweak->regions[tweak->region_count],
-                           sizeof(tweak->regions[0]), json, &tokens[i]);
-                tweak->region_count++;
-                i++;
+            for (int j = 0; j < arr_size; j++, i++) {
+                if (tweak->region_count < 8)
+                    json_strcpy(tweak->regions[tweak->region_count++],
+                               sizeof(tweak->regions[0]), json, &tokens[i]);
             }
             i--;
         } else if (jsoneq(json, &tokens[i], "modifies") == 0) {
             int arr_size = tokens[i + 1].size;
             i += 2;
-            for (int j = 0; j < arr_size && tweak->modifies_count < MAX_MODIFIES; j++) {
-                json_strcpy(tweak->modifies[tweak->modifies_count],
-                           sizeof(tweak->modifies[0]), json, &tokens[i]);
-                tweak->modifies_count++;
-                i++;
+            for (int j = 0; j < arr_size; j++, i++) {
+                if (tweak->modifies_count < MAX_MODIFIES)
+                    json_strcpy(tweak->modifies[tweak->modifies_count++],
+                               sizeof(tweak->modifies[0]), json, &tokens[i]);
             }
             i--;
         } else if (jsoneq(json, &tokens[i], "conflicts_with") == 0) {
             int arr_size = tokens[i + 1].size;
             i += 2;
-            for (int j = 0; j < arr_size && tweak->conflicts_count < MAX_CONFLICTS; j++) {
-                json_strcpy(tweak->conflicts_with[tweak->conflicts_count],
-                           sizeof(tweak->conflicts_with[0]), json, &tokens[i]);
-                tweak->conflicts_count++;
-                i++;
+            for (int j = 0; j < arr_size; j++, i++) {
+                if (tweak->conflicts_count < MAX_CONFLICTS)
+                    json_strcpy(tweak->conflicts_with[tweak->conflicts_count++],
+                               sizeof(tweak->conflicts_with[0]), json, &tokens[i]);
             }
             i--;
         } else if (jsoneq(json, &tokens[i], "depends_on") == 0) {
             int arr_size = tokens[i + 1].size;
             i += 2;
-            for (int j = 0; j < arr_size && tweak->depends_count < MAX_DEPENDS; j++) {
-                json_strcpy(tweak->depends_on[tweak->depends_count],
-                           sizeof(tweak->depends_on[0]), json, &tokens[i]);
-                tweak->depends_count++;
-                i++;
+            for (int j = 0; j < arr_size; j++, i++) {
+                if (tweak->depends_count < MAX_DEPENDS)
+                    json_strcpy(tweak->depends_on[tweak->depends_count++],
+                               sizeof(tweak->depends_on[0]), json, &tokens[i]);
             }
             i--;
         }
@@ -317,10 +313,13 @@ static int backup_one_file(const char *filepath, const char *backup_dir) {
     char dst[MAX_PATH];
     snprintf(dst, sizeof(dst), "%s/%s", backup_dir, flat);
 
+    struct stat dst_st;
+    if (stat(dst, &dst_st) == 0) return 0;
+
     char cmd[1024];
     char out[512];
     if (S_ISDIR(st.st_mode)) {
-        snprintf(cmd, sizeof(cmd), "rm -rf '%s' && cp -a '%s' '%s' 2>&1", dst, filepath, dst);
+        snprintf(cmd, sizeof(cmd), "cp -a '%s' '%s' 2>&1", filepath, dst);
     } else {
         snprintf(cmd, sizeof(cmd), "cp -a '%s' '%s' 2>&1", filepath, dst);
     }
@@ -491,7 +490,7 @@ int tweaks_install(const char *id, const tweak_list_t *list, char *result, int r
         snprintf(result, resultlen, "{\"ok\":false,\"error\":\"tweak not found\"}");
         return -1;
     }
-    const char *script_dir = tweak->local_path[0] ? tweak->local_path : tweak->source_path;
+    const char *script_dir = tweak->source_path[0] ? tweak->source_path : tweak->local_path;
     if (!script_dir[0]) {
         snprintf(result, resultlen, "{\"ok\":false,\"error\":\"not set up (run setup first)\"}");
         return -1;
@@ -617,36 +616,41 @@ int tweaks_uninstall(const char *id, char *result, int resultlen) {
     int script_ret = 0;
     char output[2048] = "";
 
-    /* try uninstall script if source available */
-    char usb_dir[MAX_PATH];
-    int has_usb_script = 0;
-    if (usb_find_tweaks_dir(usb_dir, sizeof(usb_dir)) == 0) {
-        char script[MAX_PATH];
-        snprintf(script, sizeof(script), "%s/%s/uninstall.sh", usb_dir, id);
-        if (stat(script, &st) == 0) {
-            has_usb_script = 1;
-            char cmd[1024];
-            snprintf(cmd, sizeof(cmd),
-                     "NO_REBOOT=1 TWEAK_DIR='%s/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
-                     usb_dir, id, TWEAKS_DIR, script);
-            script_ret = run_script(cmd, output, sizeof(output));
-        }
-    }
-
-    /* also check installed dir for uninstall script */
-    if (!has_usb_script) {
+    /* prefer installed dir's uninstall.sh (matches what was actually installed) */
+    int has_script = 0;
+    {
         char script[MAX_PATH];
         snprintf(script, sizeof(script), "%s/uninstall.sh", inst_dir);
         if (stat(script, &st) == 0) {
+            has_script = 1;
             char cmd[1024];
             snprintf(cmd, sizeof(cmd),
                      "NO_REBOOT=1 TWEAK_DIR='%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
                      inst_dir, TWEAKS_DIR, script);
             script_ret = run_script(cmd, output, sizeof(output));
-        } else {
-            /* no script — restore from backup */
-            tweaks_restore_files(id);
         }
+    }
+
+    /* fallback: try USB uninstall script */
+    if (!has_script) {
+        char usb_dir[MAX_PATH];
+        if (usb_find_tweaks_dir(usb_dir, sizeof(usb_dir)) == 0) {
+            char script[MAX_PATH];
+            snprintf(script, sizeof(script), "%s/%s/uninstall.sh", usb_dir, id);
+            if (stat(script, &st) == 0) {
+                has_script = 1;
+                char cmd[1024];
+                snprintf(cmd, sizeof(cmd),
+                         "NO_REBOOT=1 TWEAK_DIR='%s/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
+                         usb_dir, id, TWEAKS_DIR, script);
+                script_ret = run_script(cmd, output, sizeof(output));
+            }
+        }
+    }
+
+    if (!has_script) {
+        /* no script anywhere — restore from backup */
+        tweaks_restore_files(id);
     }
 
     if (strlen(output) >= sizeof(output) - 256)
@@ -718,33 +722,37 @@ int tweaks_update(const char *id, const tweak_list_t *list, char *result, int re
         return -1;
     }
 
-    /* Step 1: run uninstall with NO_REBOOT=1 */
+    /* Step 1: run uninstall with NO_REBOOT=1 — prefer installed copy */
     int uninstall_ok = 0;
     char upd_output[2048] = "";
-    char usb_dir[MAX_PATH];
-    if (usb_find_tweaks_dir(usb_dir, sizeof(usb_dir)) == 0) {
-        char script[MAX_PATH];
-        snprintf(script, sizeof(script), "%s/%s/uninstall.sh", usb_dir, id);
-        if (stat(script, &st) == 0) {
+    {
+        char uninst_script[MAX_PATH];
+        snprintf(uninst_script, sizeof(uninst_script), "%s/installed/%s/uninstall.sh", TWEAKS_DIR, id);
+        if (stat(uninst_script, &st) == 0) {
             char cmd[1024];
             snprintf(cmd, sizeof(cmd),
-                     "NO_REBOOT=1 TWEAK_DIR='%s/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
-                     usb_dir, id, TWEAKS_DIR, script);
+                     "NO_REBOOT=1 TWEAK_DIR='%s/installed/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
+                     TWEAKS_DIR, id, TWEAKS_DIR, uninst_script);
             uninstall_ok = (run_script(cmd, upd_output, sizeof(upd_output)) == 0);
         }
     }
     if (!uninstall_ok) {
-        snprintf(inst_dir, sizeof(inst_dir), "%s/installed/%s/uninstall.sh", TWEAKS_DIR, id);
-        if (stat(inst_dir, &st) == 0) {
-            char cmd[1024];
-            snprintf(cmd, sizeof(cmd),
-                     "NO_REBOOT=1 TWEAK_DIR='%s/installed/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
-                     TWEAKS_DIR, id, TWEAKS_DIR, inst_dir);
-            uninstall_ok = (run_script(cmd, upd_output, sizeof(upd_output)) == 0);
-        } else {
-            tweaks_restore_files(id);
-            uninstall_ok = 1;
+        char usb_dir[MAX_PATH];
+        if (usb_find_tweaks_dir(usb_dir, sizeof(usb_dir)) == 0) {
+            char script[MAX_PATH];
+            snprintf(script, sizeof(script), "%s/%s/uninstall.sh", usb_dir, id);
+            if (stat(script, &st) == 0) {
+                char cmd[1024];
+                snprintf(cmd, sizeof(cmd),
+                         "NO_REBOOT=1 TWEAK_DIR='%s/%s' TWEAKS_LIB='%s/lib/patch.sh' sh '%s' 2>&1",
+                         usb_dir, id, TWEAKS_DIR, script);
+                uninstall_ok = (run_script(cmd, upd_output, sizeof(upd_output)) == 0);
+            }
         }
+    }
+    if (!uninstall_ok) {
+        tweaks_restore_files(id);
+        uninstall_ok = 1;
     }
     tweaksd_log_output(uninstall_ok ? "UPDATE_UNINSTALL_OUT" : "UPDATE_UNINSTALL_ERR", id, upd_output);
 
@@ -973,7 +981,7 @@ int tweaks_check_conflicts(const char *id, const tweak_list_t *list,
     char conflicts[2048] = "[";
     int clen = 1;
 
-    /* check declared conflicts */
+    /* check declared conflicts (bidirectional) */
     for (int c = 0; c < tweak->conflicts_count; c++) {
         for (int i = 0; i < list->count; i++) {
             if (list->tweaks[i].installed &&
@@ -986,6 +994,25 @@ int tweaks_check_conflicts(const char *id, const tweak_list_t *list,
                     list->tweaks[i].id);
                 if (written > 0 && clen + written < (int)sizeof(conflicts))
                     clen += written;
+            }
+        }
+    }
+
+    /* reverse: check if any installed tweak declares conflict with us */
+    for (int i = 0; i < list->count; i++) {
+        if (!list->tweaks[i].installed) continue;
+        if (strcmp(list->tweaks[i].id, id) == 0) continue;
+        for (int c = 0; c < list->tweaks[i].conflicts_count; c++) {
+            if (strcmp(list->tweaks[i].conflicts_with[c], id) == 0) {
+                if (clen > 1 && clen < (int)sizeof(conflicts) - 1)
+                    conflicts[clen++] = ',';
+                int written = snprintf(conflicts + clen,
+                    sizeof(conflicts) - clen,
+                    "{\"type\":\"declared\",\"tweak\":\"%s\"}",
+                    list->tweaks[i].id);
+                if (written > 0 && clen + written < (int)sizeof(conflicts))
+                    clen += written;
+                break;
             }
         }
     }
@@ -1033,7 +1060,7 @@ int version_compare(const char *a, const char *b) {
     return a3 - b3;
 }
 
-static void json_escape(const char *src, char *dst, int dstlen) {
+void json_escape(const char *src, char *dst, int dstlen) {
     int j = 0;
     for (int i = 0; src[i] && j < dstlen - 2; i++) {
         if (src[i] == '"' || src[i] == '\\') {

@@ -386,14 +386,17 @@ static void handle_usb_scan(http_request_t *req) {
                 break;
             }
         }
-        if (pos >= json_cap - 256) break;
+        if (pos >= json_cap - 512) break;
         if (!first) json[pos++] = ',';
         first = 0;
+        char esc_id[128], esc_name[256], esc_ver[64];
+        json_escape(usb_list->tweaks[u].id, esc_id, sizeof(esc_id));
+        json_escape(usb_list->tweaks[u].name, esc_name, sizeof(esc_name));
+        json_escape(usb_list->tweaks[u].version, esc_ver, sizeof(esc_ver));
         pos += snprintf(json + pos, json_cap - pos,
             "{\"id\":\"%s\",\"name\":\"%s\",\"version\":\"%s\","
             "\"installed\":%s,\"update\":%s}",
-            usb_list->tweaks[u].id, usb_list->tweaks[u].name,
-            usb_list->tweaks[u].version,
+            esc_id, esc_name, esc_ver,
             installed ? "true" : "false",
             update ? "true" : "false");
     }
