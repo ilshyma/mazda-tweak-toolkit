@@ -189,7 +189,6 @@ mkdir "!TARGET_BS!tweaks-manager\lib"       2>nul
 mkdir "!TARGET_BS!tweaks-manager\jci-app"   2>nul
 
 set "COPYFAIL=0"
-copy /Y    "%DIR%installer\tweaks.sh"       "!TARGET_BS!tweaks-manager\installer\tweaks.sh"    >nul || set "COPYFAIL=1"
 copy /B /Y "%DIR%installer\tweaksd"         "!TARGET_BS!tweaks-manager\installer\tweaksd"      >nul || set "COPYFAIL=1"
 copy /Y    "%DIR%lib\patch.sh"              "!TARGET_BS!tweaks-manager\lib\patch.sh"           >nul || set "COPYFAIL=1"
 copy /Y    "%DIR%jci-app\tweaks-menu.js"    "!TARGET_BS!tweaks-manager\jci-app\tweaks-menu.js" >nul || set "COPYFAIL=1"
@@ -197,6 +196,20 @@ copy /Y    "%DIR%VERSION"                   "!TARGET_BS!tweaks-manager\VERSION" 
 copy /Y    "%DIR%TWEAK_CONTRACT.md"         "!TARGET_BS!tweaks-manager\TWEAK_CONTRACT.md"      >nul 2>nul
 
 if "!COPYFAIL!"=="1" (echo %M_ERR%payload copy failed & goto :end_err)
+
+:: Copy wizard web UI
+if exist "%DIR%wizard\" (
+  mkdir "!TARGET_BS!wizard" 2>nul
+  xcopy /E /I /Y "%DIR%wizard\*" "!TARGET_BS!wizard\" >nul
+  echo %M_OK%    wizard UI copied
+)
+
+:: Copy stock firmware scripts (for recovery)
+if exist "%DIR%stock-scripts\" (
+  mkdir "!TARGET_BS!tweaks-manager\stock-scripts" 2>nul
+  copy /Y "%DIR%stock-scripts\*" "!TARGET_BS!tweaks-manager\stock-scripts\" >nul 2>nul
+  echo %M_OK%    stock-scripts copied
+)
 
 :: Copy tweaks (each subfolder with all its files)
 for /d %%T in ("%DIR%tweaks\*") do (
@@ -245,7 +258,7 @@ set "MD5SCRIPT=%TEMP%\mzd_tweaks_md5.ps1"
 >> "!MD5SCRIPT!" echo   $h = ^(Get-FileHash -Algorithm MD5 -LiteralPath $_.FullName^).Hash.ToLower^(^)
 >> "!MD5SCRIPT!" echo   $lines += "$h  $rel"
 >> "!MD5SCRIPT!" echo }
->> "!MD5SCRIPT!" echo $lines ^| Out-File -Encoding ASCII -FilePath ^(Join-Path $d 'MD5SUM'^)
+>> "!MD5SCRIPT!" echo [System.IO.File]::WriteAllText^(^(Join-Path $d 'MD5SUM'^), ^($lines -join "`n"^) + "`n"^)
 >> "!MD5SCRIPT!" echo $lines.Count
 
 set "MD5COUNT=0"
@@ -266,7 +279,7 @@ for %%f in (t tweaks.sh jci-autoupdate dataRetrieval_config.txt) do (
 )
 
 :: Check tweaks-manager core files
-for %%f in (tweaks-manager\installer\tweaks.sh tweaks-manager\installer\tweaksd tweaks-manager\lib\patch.sh tweaks-manager\jci-app\tweaks-menu.js) do (
+for %%f in (tweaks-manager\installer\tweaksd tweaks-manager\lib\patch.sh tweaks-manager\jci-app\tweaks-menu.js wizard\index.html) do (
   if not exist "!TARGET_BS!%%f" (
     echo %M_ERR%  MISSING: %%f
     set /a PROBLEMS+=1

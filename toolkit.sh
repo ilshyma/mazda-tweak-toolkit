@@ -228,12 +228,9 @@ prepare_usb() {
     fi
   done
 
-  info "4/6 · installer files"
+  info "4/8 · installer files"
   mkdir -p "$USB/tweaks-manager/installer"
-  cp "$DIR/installer/tweaks.sh" "$USB/tweaks-manager/installer/tweaks.sh" || { err "copy installer failed"; return 1; }
-  chmod 755 "$USB/tweaks-manager/installer/tweaks.sh"
-  ok "  installer tweaks.sh"
-  cp "$DIR/tweaksd/tweaksd" "$USB/tweaks-manager/installer/tweaksd" || { err "copy failed"; return 1; }
+  cp "$DIR/installer/tweaksd" "$USB/tweaks-manager/installer/tweaksd" || { err "copy failed"; return 1; }
   chmod 755 "$USB/tweaks-manager/installer/tweaksd"
   ok "  tweaksd binary: $(wc -c < "$USB/tweaks-manager/installer/tweaksd" | tr -d ' ') bytes"
   mkdir -p "$USB/tweaks-manager/lib"
@@ -243,12 +240,30 @@ prepare_usb() {
   cp "$DIR/VERSION" "$USB/tweaks-manager/VERSION" || { err "copy VERSION failed"; return 1; }
   ok "  VERSION $(cat "$DIR/VERSION" | tr -d '[:space:]')"
 
-  info "5/6 · Settings icon (userjs)"
+  info "5/8 · Settings icon (userjs)"
   mkdir -p "$USB/tweaks-manager/jci-app"
   cp "$DIR/jci-app/tweaks-menu.js" "$USB/tweaks-manager/jci-app/" || { err "copy failed"; return 1; }
   ok "  tweaks-menu.js"
 
-  info "6/6 · tweaks"
+  info "6/8 · wizard web UI"
+  if [ -d "$DIR/wizard" ]; then
+    mkdir -p "$USB/wizard"
+    cp -R "$DIR/wizard/"* "$USB/wizard/"
+    ok "  wizard UI copied"
+  else
+    warn "  wizard/ not found — web UI will show fallback page"
+  fi
+
+  info "7/8 · stock firmware scripts"
+  if [ -d "$DIR/stock-scripts" ]; then
+    mkdir -p "$USB/tweaks-manager/stock-scripts"
+    cp "$DIR/stock-scripts/"* "$USB/tweaks-manager/stock-scripts/" 2>/dev/null || true
+    ok "  stock-scripts copied"
+  else
+    warn "  stock-scripts/ not found — recovery will use clean stub"
+  fi
+
+  info "8/8 · tweaks"
   mkdir -p "$USB/tweaks-manager/tweaks"
   local tweak_count=0
   for tweak_dir in "$DIR/tweaks"/*/; do
@@ -256,7 +271,7 @@ prepare_usb() {
     local tweak_id
     tweak_id=$(basename "$tweak_dir")
     mkdir -p "$USB/tweaks-manager/tweaks/$tweak_id"
-    cp "$tweak_dir"/* "$USB/tweaks-manager/tweaks/$tweak_id/" 2>/dev/null || true
+    cp -R "$tweak_dir"* "$USB/tweaks-manager/tweaks/$tweak_id/" 2>/dev/null || true
     tweak_count=$((tweak_count+1))
   done
   ok "  $tweak_count tweaks copied"
@@ -273,21 +288,22 @@ prepare_usb() {
   echo
   info "verifying..."
   local problems=0
-  for f in t tweaks.sh tweaks-manager/installer/tweaks.sh \
+  for f in t tweaks.sh \
            tweaks-manager/installer/tweaksd \
            tweaks-manager/jci-app/tweaks-menu.js \
            tweaks-manager/lib/patch.sh \
-           tweaks-manager/VERSION; do
+           tweaks-manager/VERSION \
+           wizard/index.html; do
     if [ -f "$USB/$f" ]; then
       local src_md5 dst_md5
       case "$f" in
         t)                                       src_md5=$(md5 -q "$DIR/usb/t" 2>/dev/null) ;;
         tweaks.sh)                               src_md5=$(md5 -q "$DIR/usb/tweaks.sh" 2>/dev/null) ;;
-        tweaks-manager/installer/tweaks.sh)      src_md5=$(md5 -q "$DIR/installer/tweaks.sh" 2>/dev/null) ;;
-        tweaks-manager/installer/tweaksd)        src_md5=$(md5 -q "$DIR/tweaksd/tweaksd" 2>/dev/null) ;;
+        tweaks-manager/installer/tweaksd)        src_md5=$(md5 -q "$DIR/installer/tweaksd" 2>/dev/null) ;;
         tweaks-manager/jci-app/tweaks-menu.js)   src_md5=$(md5 -q "$DIR/jci-app/tweaks-menu.js" 2>/dev/null) ;;
         tweaks-manager/lib/patch.sh)             src_md5=$(md5 -q "$DIR/lib/patch.sh" 2>/dev/null) ;;
         tweaks-manager/VERSION)                  src_md5=$(md5 -q "$DIR/VERSION" 2>/dev/null) ;;
+        wizard/index.html)                       src_md5=$(md5 -q "$DIR/wizard/index.html" 2>/dev/null) ;;
       esac
       dst_md5=$(md5 -q "$USB/$f" 2>/dev/null)
       if [ "$src_md5" = "$dst_md5" ]; then

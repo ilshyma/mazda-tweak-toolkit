@@ -551,7 +551,20 @@
             dbtn.textContent = 'Creating...';
             dbtn.style.background = BTN_BG2;
             api('POST', '/api/dump/create', function(s, res) {
-                if (res && res.ok) {
+                if ((res && res.status === 'running') || s === 202) {
+                    pollOp(function(result) {
+                        if (result && result.ok) {
+                            dbtn.textContent = '✓ Done';
+                            dbtn.style.background = GREEN;
+                            setTimeout(function() { loadData(); }, 1000);
+                        } else {
+                            dbtn.textContent = 'CREATE DUMP';
+                            dbtn.style.background = '#0891b2';
+                            st.textContent = 'Failed: ' + ((result && result.error) || 'insert USB and retry');
+                            st.style.color = RED;
+                        }
+                    });
+                } else if (res && res.ok) {
                     dbtn.textContent = '✓ Done';
                     dbtn.style.background = GREEN;
                     setTimeout(function() { loadData(); }, 1000);
@@ -711,25 +724,48 @@
             var verb = action === 'install' ? 'Installing' : 'Uninstalling';
             showModal(verb + ' ' + tweak.name + '...');
             api('POST', '/api/tweaks/' + action + '/' + tweak.id, function(s, res) {
-                if (res && res.ok) {
+                if ((res && res.status === 'running') || s === 202) {
+                    pollOp(function(result) {
+                        if (result && result.ok) {
+                            if (result.reboot) {
+                                updateModal('⏻', 'Rebooting...', 'System will restart in a few seconds', CYAN, 0);
+                                setTimeout(function() { actionBusy = false; dismissModal(); }, 15000);
+                            } else {
+                                actionBusy = false;
+                                updateModal('✓', 'Done', '', GREEN, 1500);
+                            }
+                        } else {
+                            actionBusy = false;
+                            updateModal('✗', 'Failed', (result && result.error) || 'Operation failed', RED, 3000);
+                        }
+                    });
+                } else if (res && res.ok) {
                     if (res.reboot) {
                         updateModal('⏻', 'Rebooting...', 'System will restart in a few seconds', CYAN, 0);
-                        setTimeout(function() {
-                            actionBusy = false;
-                            dismissModal();
-                        }, 15000);
+                        setTimeout(function() { actionBusy = false; dismissModal(); }, 15000);
                     } else {
                         actionBusy = false;
                         updateModal('✓', 'Done', '', GREEN, 1500);
                     }
                 } else {
                     actionBusy = false;
-                    var err = (res && res.error) || 'Operation failed';
+                    var err = (s === 0) ? 'Daemon not running. Reboot or reinsert USB.'
+                            : (res && res.error) || 'Operation failed';
                     updateModal('✗', 'Failed', err, RED, 3000);
                 }
             });
         };
         return b;
+    }
+
+    function pollOp(onDone) {
+        api('GET', '/api/op/status', function(s, res) {
+            if (!res || res.busy) {
+                setTimeout(function() { pollOp(onDone); }, 1500);
+            } else {
+                onDone(res.last_result || {});
+            }
+        });
     }
 
     /* ── Modal popup for operations ──────────────────────────────── */

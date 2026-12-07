@@ -566,7 +566,20 @@
             dbtn.textContent = 'Creating...';
             dbtn.style.background = BTN_BG2;
             api('POST', '/api/dump/create', function(s, res) {
-                if (res && res.ok) {
+                if ((res && res.status === 'running') || s === 202) {
+                    pollOp(function(result) {
+                        if (result && result.ok) {
+                            dbtn.textContent = 'Done!';
+                            dbtn.style.background = GREEN;
+                            setTimeout(function() { loadData(); }, 1000);
+                        } else {
+                            dbtn.textContent = 'CREATE DUMP';
+                            dbtn.style.background = '#0891b2';
+                            st.textContent = 'Failed: ' + ((result && result.error) || 'insert USB and retry');
+                            st.style.color = RED;
+                        }
+                    });
+                } else if (res && res.ok) {
                     dbtn.textContent = 'Done!';
                     dbtn.style.background = GREEN;
                     setTimeout(function() { loadData(); }, 1000);
@@ -744,20 +757,41 @@
         return b;
     }
 
+    function pollOp(onDone) {
+        api('GET', '/api/op/status', function(s, res) {
+            if (!res || res.busy) {
+                setTimeout(function() { pollOp(onDone); }, 1500);
+            } else {
+                onDone(res.last_result || {});
+            }
+        });
+    }
+
     function doAction(tweak, action) {
         actionBusy = true;
         actionBusyTimer = setTimeout(function() { resetActionBusy(); }, 135000);
         var verb = action === 'install' ? 'Installing' : action === 'update' ? 'Updating' : 'Uninstalling';
         showModal(verb + ' ' + tweak.name + '...');
         api('POST', '/api/tweaks/' + action + '/' + tweak.id, function(s, res) {
-            if (res && res.ok) {
+            if ((res && res.status === 'running') || s === 202) {
+                pollOp(function(result) {
+                    if (result && result.ok) {
+                        if (result.reboot) {
+                            updateModal('>>>', 'Rebooting...', 'System will restart in a few seconds', CYAN, 0);
+                            setTimeout(function() { resetActionBusy(); dismissModal(); loadData(); }, 15000);
+                        } else {
+                            resetActionBusy();
+                            updateModal('OK', 'Done', '', GREEN, 1500);
+                        }
+                    } else {
+                        resetActionBusy();
+                        updateModal('ERR', 'Failed', (result && result.error) || 'Operation failed', RED, 5000);
+                    }
+                });
+            } else if (res && res.ok) {
                 if (res.reboot) {
                     updateModal('>>>', 'Rebooting...', 'System will restart in a few seconds', CYAN, 0);
-                    setTimeout(function() {
-                        resetActionBusy();
-                        dismissModal();
-                        loadData();
-                    }, 15000);
+                    setTimeout(function() { resetActionBusy(); dismissModal(); loadData(); }, 15000);
                 } else {
                     resetActionBusy();
                     updateModal('OK', 'Done', '', GREEN, 1500);

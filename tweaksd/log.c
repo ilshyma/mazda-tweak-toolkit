@@ -77,7 +77,7 @@ int tweaksd_log_read(char *out, int outlen, int last_n) {
 
     char lines[128][256];
     int total = 0;
-    while (total < 128 && fgets(lines[total % 128], sizeof(lines[0]), f))
+    while (fgets(lines[total % 128], sizeof(lines[0]), f))
         total++;
     fclose(f);
 
