@@ -52,7 +52,17 @@ int dump_create(const char *usb_dump_dir) {
         "dmesg | tail -100 > \"$D/dmesg.txt\" 2>/dev/null\n"
         "/jci/scripts/get_board_type.sh > \"$D/board_type.txt\" 2>/dev/null\n"
         "echo $? >> \"$D/board_type.txt\"\n"
-        "date > \"$D/dump_time.txt\"\n",
+        "date > \"$D/dump_time.txt\"\n"
+        "cp /data_persist/tweaks/tweaksd.log \"$D/tweaksd.log\" 2>/dev/null\n"
+        "mkdir -p \"$D/data_persist/tweaks\"\n"
+        "ls -laR /data_persist/tweaks/installed/ > \"$D/data_persist/tweaks/installed.txt\" 2>/dev/null\n"
+        "ls -la /data_persist/tweaks/lib/ > \"$D/data_persist/tweaks/lib.txt\" 2>/dev/null\n"
+        "ls -laR /data_persist/tweaks/backups/ > \"$D/data_persist/tweaks/backups.txt\" 2>/dev/null\n"
+        "cat /jci/scripts/stage_wifi.sh > \"$D/stage_wifi.sh\" 2>/dev/null\n"
+        "cat /jci/scripts/start_wifi.sh > \"$D/start_wifi.sh\" 2>/dev/null\n"
+        "cat /jci/scripts/stage_wifi.sh.tweaks-bak > \"$D/stage_wifi.sh.tweaks-bak\" 2>/dev/null\n"
+        "cat /jci/scripts/start_wifi.sh.tweaks-bak > \"$D/start_wifi.sh.tweaks-bak\" 2>/dev/null\n"
+        "true\n",
         dump_subdir);
     fclose(sf);
 

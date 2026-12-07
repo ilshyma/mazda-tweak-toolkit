@@ -13,6 +13,7 @@ MYDIR=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
 TWEAKSD_USB="$MYDIR/tweaks-manager/installer/tweaksd"
 USERJS_SRC="$MYDIR/tweaks-manager/jci-app/tweaks-menu.js"
 LIB_SRC="$MYDIR/tweaks-manager/lib/patch.sh"
+STOCK_DIR="$MYDIR/tweaks-manager/stock-scripts"
 DLG=/jci/tools/jci-dialog
 TITLE="Tweaks Manager"
 USB_VER_FILE="$MYDIR/tweaks-manager/VERSION"
@@ -149,6 +150,18 @@ snapshot() {
         ls -la /jci/opera/opera_dir/userjs/ 2>&1
         echo "--- data_persist/tweaks"
         ls -la /data_persist/tweaks/ 2>&1
+        echo "--- data_persist/tweaks/installed"
+        ls -la /data_persist/tweaks/installed/ 2>&1
+        echo "--- data_persist/tweaks/lib"
+        ls -la /data_persist/tweaks/lib/ 2>&1
+        echo "--- data_persist/tweaks/backups"
+        ls -la /data_persist/tweaks/backups/ 2>&1
+        echo "--- tweaksd.log tail"
+        tail -50 /data_persist/tweaks/tweaksd.log 2>&1
+        echo "--- stage_wifi.sh markers"
+        grep -n 'tweaks:' /jci/scripts/stage_wifi.sh 2>&1
+        echo "--- start_wifi.sh markers"
+        grep -n 'tweaks:' /jci/scripts/start_wifi.sh 2>&1
         echo "--- processes"
         ps aux 2>/dev/null | grep -E 'tweaks|opera|jci' | grep -v grep
         echo "--- dmesg tail"
@@ -352,6 +365,26 @@ if [ "$ACTION" = "recovery" ]; then
     fi
 
     STAGE_WIFI="/jci/scripts/stage_wifi.sh"
+    START_WIFI="/jci/scripts/start_wifi.sh"
+
+    # Clean start_wifi.sh markers (v3.0.18+ patches wifi-ap here)
+    if [ -f "$START_WIFI" ]; then
+        for MARKER in wifi-ap ssh-access; do
+            if grep -q "# tweaks:${MARKER}:begin" "$START_WIFI" 2>/dev/null; then
+                _sed_i "/# tweaks:${MARKER}:begin/,/# tweaks:${MARKER}:end/d" "$START_WIFI" 2>/dev/null
+                log "Removed tweaks:${MARKER} from start_wifi.sh"
+            fi
+        done
+        if [ -f "${START_WIFI}.tweaks-bak" ]; then
+            cp "${START_WIFI}.tweaks-bak" "$START_WIFI"
+            log "Restored start_wifi.sh from .tweaks-bak"
+        elif [ -f "$STOCK_DIR/start_wifi.sh" ]; then
+            cp "$STOCK_DIR/start_wifi.sh" "$START_WIFI"
+            log "Restored start_wifi.sh from stock firmware"
+        fi
+    fi
+
+    # Clean stage_wifi.sh — markers first, then legacy non-marker mods
     if [ -f "$STAGE_WIFI" ]; then
         for MARKER in wifi-ap ssh-access; do
             if grep -q "# tweaks:${MARKER}:begin" "$STAGE_WIFI" 2>/dev/null; then
@@ -359,6 +392,16 @@ if [ "$ACTION" = "recovery" ]; then
                 log "Removed tweaks:${MARKER} from stage_wifi.sh"
             fi
         done
+        if [ -f "${STAGE_WIFI}.tweaks-bak" ]; then
+            cp "${STAGE_WIFI}.tweaks-bak" "$STAGE_WIFI"
+            log "Restored stage_wifi.sh from .tweaks-bak"
+        elif [ -f "$STOCK_DIR/stage_wifi.sh" ]; then
+            cp "$STOCK_DIR/stage_wifi.sh" "$STAGE_WIFI"
+            log "Restored stage_wifi.sh from stock firmware"
+        elif grep -qE 'jci-wifiap|iptables|sshd|tweaks:' "$STAGE_WIFI" 2>/dev/null; then
+            printf '#!/bin/sh\n' > "$STAGE_WIFI"
+            log "Replaced stage_wifi.sh with clean stub (no backup, no stock)"
+        fi
     fi
 
     mount -o remount,ro / 2>/dev/null
@@ -478,13 +521,20 @@ fi
 log "tweaksd port 8035:"
 wget -q -O - http://127.0.0.1:8035/api/version 2>&1 || log "tweaksd not responding on port 8035"
 
-# ── Detect SSID ──────────────────────────────────────────────────
+# ── Detect SSID (runtime hostapd config first, then iwconfig, then static configs) ──
 WIFI_SSID=""
-for _hconf in /tmp/hostapd*.conf /etc/hostapd*.conf /jci/settings/hostapd*.conf; do
-    [ -f "$_hconf" ] && WIFI_SSID=$(grep -m1 '^ssid=' "$_hconf" 2>/dev/null | cut -d= -f2)
-    [ -n "$WIFI_SSID" ] && break
-done
-[ -z "$WIFI_SSID" ] && WIFI_SSID=$(iwconfig wlan0 2>/dev/null | grep -o 'ESSID:"[^"]*"' | cut -d'"' -f2)
+if [ -f /tmp/current-session-hostapd.conf ]; then
+    WIFI_SSID=$(grep -m1 '^ssid=' /tmp/current-session-hostapd.conf 2>/dev/null | cut -d= -f2)
+fi
+if [ -z "$WIFI_SSID" ]; then
+    WIFI_SSID=$(iwconfig wlan0 2>/dev/null | grep -o 'ESSID:"[^"]*"' | cut -d'"' -f2)
+fi
+if [ -z "$WIFI_SSID" ]; then
+    for _hconf in /tmp/hostapd*.conf /etc/hostapd*.conf /jci/settings/hostapd*.conf; do
+        [ -f "$_hconf" ] && WIFI_SSID=$(grep -m1 '^ssid=' "$_hconf" 2>/dev/null | cut -d= -f2)
+        [ -n "$WIFI_SSID" ] && break
+    done
+fi
 [ -z "$WIFI_SSID" ] && WIFI_SSID="(check WiFi settings)"
 log "Detected SSID: $WIFI_SSID"
 
@@ -492,7 +542,7 @@ WIFI_URL="http://${WIFI_IP:-192.168.53.1}:8035"
 
 # ── Show connection dialog ────────────────────────────────────────
 "$DLG" --info --title "$TITLE" \
-    --text "Manager running.\n\nConnect phone to WiFi:\nSSID: $WIFI_SSID\n\nOpen browser:\n$WIFI_URL\n\n$FACTS" \
+    --text "WiFi: $WIFI_SSID\n\nTweaks Manager:\n$WIFI_URL\n\n$FACTS" \
     --ok-label "OK"
 log "User dismissed connection dialog"
 

@@ -232,6 +232,12 @@ info "  trigger files copied (t, tweaks.sh, jci-autoupdate, dataRetrieval_config
   cp "$DIR/VERSION" /Volumes/MZD_TWEAKS/tweaks-manager/VERSION 2>/dev/null || true
   cp "$DIR/TWEAK_CONTRACT.md" /Volumes/MZD_TWEAKS/tweaks-manager/TWEAK_CONTRACT.md 2>/dev/null || true
 
+  # Stock firmware scripts (for recovery restore)
+  if [ -d "$DIR/stock-scripts" ]; then
+    mkdir -p /Volumes/MZD_TWEAKS/tweaks-manager/stock-scripts
+    cp "$DIR/stock-scripts/"* /Volumes/MZD_TWEAKS/tweaks-manager/stock-scripts/ 2>/dev/null || true
+  fi
+
   # Wizard web UI (tweaksd serves it via -w flag)
   if [ -d "$DIR/wizard" ]; then
     mkdir -p /Volumes/MZD_TWEAKS/wizard

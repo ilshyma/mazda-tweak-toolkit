@@ -22,6 +22,8 @@ static http_route_t routes[MAX_ROUTES];
 static int route_count = 0;
 static char static_dir[256] = "";
 
+int httpd_server_fd(void) { return server_fd; }
+
 int httpd_init(void) {
     struct sockaddr_in addr;
     int opt = 1;

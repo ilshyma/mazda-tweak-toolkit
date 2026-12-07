@@ -9,6 +9,7 @@
 #include "dump.h"
 #include "usb.h"
 #include "log.h"
+#include "ops.h"
 
 #define PID_FILE         "/tmp/tweaksd.pid"
 #define PERSIST_DIR      "/data_persist/tweaks"
@@ -108,6 +109,19 @@ static void handle_firewall_open(http_request_t *req) {
     http_respond_json(req, 200, json);
 }
 
+/* ─── Async operation status ─── */
+
+static void handle_op_status(http_request_t *req) {
+    char json[4096];
+    ops_get_status(json, sizeof(json));
+    http_respond_json(req, 200, json);
+}
+
+static void child_close_fds(http_request_t *req) {
+    close(httpd_server_fd());
+    close(req->client_fd);
+}
+
 /* ─── Tweak management API ─── */
 
 static void handle_list(http_request_t *req) {
@@ -134,6 +148,11 @@ static void handle_setup(http_request_t *req) {
 }
 
 static void handle_install(http_request_t *req) {
+    if (ops_is_busy()) {
+        http_respond_json(req, 409,
+            "{\"ok\":false,\"error\":\"another operation in progress\"}");
+        return;
+    }
     if (!dump_exists()) {
         http_respond_json(req, 403,
             "{\"ok\":false,\"error\":\"system dump required before installing tweaks\"}");
@@ -165,14 +184,30 @@ static void handle_install(http_request_t *req) {
         return;
     }
 
-    char result[4096];
-    tweaks_install(id, &current_list, result, sizeof(result));
-    int ok = strstr(result, "\"ok\":true") != NULL;
-    tweaksd_log("INSTALL", id, ok ? "OK" : "FAIL");
-    http_respond_json(req, ok ? 200 : 500, result);
+    pid_t pid = fork();
+    if (pid < 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"fork failed\"}");
+        return;
+    }
+    if (pid == 0) {
+        child_close_fds(req);
+        char result[4096];
+        tweaks_install(id, &current_list, result, sizeof(result));
+        int ok = strstr(result, "\"ok\":true") != NULL;
+        tweaksd_log("INSTALL", id, ok ? "OK" : "FAIL");
+        ops_child_done(result);
+    }
+    ops_set_running("install", id, pid);
+    http_respond_json(req, 202,
+        "{\"status\":\"running\",\"op\":\"install\"}");
 }
 
 static void handle_uninstall(http_request_t *req) {
+    if (ops_is_busy()) {
+        http_respond_json(req, 409,
+            "{\"ok\":false,\"error\":\"another operation in progress\"}");
+        return;
+    }
     const char *id = req->path + strlen("/api/tweaks/uninstall/");
     if (!id[0]) {
         http_respond_error(req, 400, "missing tweak id");
@@ -187,14 +222,30 @@ static void handle_uninstall(http_request_t *req) {
         return;
     }
 
-    char result[4096];
-    tweaks_uninstall(id, result, sizeof(result));
-    int ok = strstr(result, "\"ok\":true") != NULL;
-    tweaksd_log("UNINSTALL", id, ok ? "OK" : "FAIL");
-    http_respond_json(req, ok ? 200 : 500, result);
+    pid_t pid = fork();
+    if (pid < 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"fork failed\"}");
+        return;
+    }
+    if (pid == 0) {
+        child_close_fds(req);
+        char result[4096];
+        tweaks_uninstall(id, result, sizeof(result));
+        int ok = strstr(result, "\"ok\":true") != NULL;
+        tweaksd_log("UNINSTALL", id, ok ? "OK" : "FAIL");
+        ops_child_done(result);
+    }
+    ops_set_running("uninstall", id, pid);
+    http_respond_json(req, 202,
+        "{\"status\":\"running\",\"op\":\"uninstall\"}");
 }
 
 static void handle_update(http_request_t *req) {
+    if (ops_is_busy()) {
+        http_respond_json(req, 409,
+            "{\"ok\":false,\"error\":\"another operation in progress\"}");
+        return;
+    }
     if (!dump_exists()) {
         http_respond_json(req, 403,
             "{\"ok\":false,\"error\":\"system dump required\"}");
@@ -224,11 +275,22 @@ static void handle_update(http_request_t *req) {
         return;
     }
 
-    char result[4096];
-    tweaks_update(id, &current_list, result, sizeof(result));
-    int ok = strstr(result, "\"ok\":true") != NULL;
-    tweaksd_log("UPDATE", id, ok ? "OK" : "FAIL");
-    http_respond_json(req, ok ? 200 : 500, result);
+    pid_t pid = fork();
+    if (pid < 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"fork failed\"}");
+        return;
+    }
+    if (pid == 0) {
+        child_close_fds(req);
+        char result[4096];
+        tweaks_update(id, &current_list, result, sizeof(result));
+        int ok = strstr(result, "\"ok\":true") != NULL;
+        tweaksd_log("UPDATE", id, ok ? "OK" : "FAIL");
+        ops_child_done(result);
+    }
+    ops_set_running("update", id, pid);
+    http_respond_json(req, 202,
+        "{\"status\":\"running\",\"op\":\"update\"}");
 }
 
 static void handle_status(http_request_t *req) {
@@ -261,6 +323,11 @@ static void handle_dump_status(http_request_t *req) {
 }
 
 static void handle_dump_create(http_request_t *req) {
+    if (ops_is_busy()) {
+        http_respond_json(req, 409,
+            "{\"ok\":false,\"error\":\"another operation in progress\"}");
+        return;
+    }
     char usb_dir[MAX_PATH];
     if (usb_ensure_dump_dir(usb_dir, sizeof(usb_dir)) != 0) {
         http_respond_json(req, 503,
@@ -268,14 +335,20 @@ static void handle_dump_create(http_request_t *req) {
         return;
     }
 
-    if (dump_create(usb_dir) == 0) {
-        tweaksd_log("DUMP", NULL, "created");
-        http_respond_json(req, 200, "{\"ok\":true}");
-    } else {
-        tweaksd_log("DUMP", NULL, "FAIL");
-        http_respond_json(req, 500,
-            "{\"ok\":false,\"error\":\"dump creation failed\"}");
+    pid_t pid = fork();
+    if (pid < 0) {
+        http_respond_json(req, 500, "{\"ok\":false,\"error\":\"fork failed\"}");
+        return;
     }
+    if (pid == 0) {
+        child_close_fds(req);
+        int ok = (dump_create(usb_dir) == 0);
+        tweaksd_log("DUMP", NULL, ok ? "created" : "FAIL");
+        ops_child_done(ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"dump creation failed\"}");
+    }
+    ops_set_running("dump_create", NULL, pid);
+    http_respond_json(req, 202,
+        "{\"status\":\"running\",\"op\":\"dump_create\"}");
 }
 
 static void handle_usb_scan(http_request_t *req) {
@@ -306,8 +379,8 @@ static void handle_usb_scan(http_request_t *req) {
         int update = 0;
         for (int i = 0; i < current_list.count; i++) {
             if (strcmp(current_list.tweaks[i].id, usb_list->tweaks[u].id) == 0) {
-                installed = 1;
-                if (version_compare(usb_list->tweaks[u].version,
+                installed = current_list.tweaks[i].installed;
+                if (installed && version_compare(usb_list->tweaks[u].version,
                                     current_list.tweaks[i].installed_version) > 0)
                     update = 1;
                 break;
@@ -522,6 +595,7 @@ int main(int argc, char **argv) {
 
     write_pidfile();
     tweaks_init();
+    ops_init();
     tweaksd_log("START", "-", "tweaksd v" VERSION " started");
 
     if (httpd_init() != 0) {
@@ -537,6 +611,9 @@ int main(int argc, char **argv) {
     httpd_add_route("/api/manager/status",     HTTP_GET,  handle_manager_status);
     httpd_add_route("/api/manager/setup",      HTTP_POST, handle_manager_setup);
     httpd_add_route("/api/manager/uninstall",  HTTP_POST, handle_manager_uninstall);
+
+    /* Operation status (async polling) */
+    httpd_add_route("/api/op/status",          HTTP_GET,  handle_op_status);
 
     /* Status API */
     httpd_add_route("/api/ssh/check",          HTTP_GET,  handle_ssh_check);

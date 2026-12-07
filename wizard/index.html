@@ -146,6 +146,7 @@ body {
 
   <!-- Main dashboard -->
   <div id="dashboard" style="display:none">
+    <div id="op-banner" style="display:none;position:sticky;top:0;z-index:100;background:var(--accent-bg);border:1px solid var(--accent);border-radius:var(--radius);padding:12px 16px;margin-bottom:16px;align-items:center;gap:8px;font-size:14px"></div>
     <!-- System status card -->
     <div class="card">
       <h2>System Status</h2>
@@ -188,7 +189,63 @@ function api(path, method, body) {
     opts.body = typeof body === 'string' ? body : JSON.stringify(body);
     opts.headers = { 'Content-Type': 'application/json' };
   }
-  return fetch(API + path, opts).then(function(r) { return r.json(); });
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (ctrl) opts.signal = ctrl.signal;
+  var timeout = setTimeout(function() { if (ctrl) ctrl.abort(); }, 60000);
+  return fetch(API + path, opts).then(function(r) {
+    clearTimeout(timeout);
+    return r.json();
+  }).catch(function(e) {
+    clearTimeout(timeout);
+    throw e;
+  });
+}
+
+var opPollTimer = null;
+
+function pollOp(onDone) {
+  if (opPollTimer) clearInterval(opPollTimer);
+  opPollTimer = setInterval(function() {
+    api('/api/op/status').then(function(s) {
+      if (!s.busy) {
+        clearInterval(opPollTimer);
+        opPollTimer = null;
+        hideOpBanner();
+        onDone(s.last_result || {ok:false,error:'no result'}, s.last_op, s.tweak_id);
+      }
+    }).catch(function() {});
+  }, 2000);
+}
+
+function showOpBanner(text) {
+  var el = $('op-banner');
+  if (el) { el.innerHTML = '<span class="spinner"></span> ' + text; el.style.display = 'flex'; }
+}
+
+function hideOpBanner() {
+  var el = $('op-banner');
+  if (el) el.style.display = 'none';
+}
+
+function runAsyncOp(apiPath, label, onOk, onFail) {
+  showOpBanner(label);
+  api(apiPath, 'POST').then(function(d) {
+    if (d.status === 'running') {
+      pollOp(function(result) {
+        if (result && result.ok) onOk(result);
+        else onFail(result || {error:'operation failed'});
+      });
+    } else if (d.ok) {
+      hideOpBanner();
+      onOk(d);
+    } else {
+      hideOpBanner();
+      onFail(d);
+    }
+  }).catch(function() {
+    hideOpBanner();
+    onFail({error:'request failed'});
+  });
 }
 
 function closeWizard() {
@@ -213,6 +270,21 @@ function reboot() {
   });
 }
 
+function checkRunningOp() {
+  api('/api/op/status').then(function(s) {
+    if (s.busy) {
+      var labels = {install:'Installing...', uninstall:'Removing...', update:'Updating...', dump_create:'Creating dump...'};
+      var label = labels[s.op] || 'Operation in progress...';
+      if (s.tweak_id) label = label.replace('...', ' ' + s.tweak_id + '...');
+      showOpBanner(label);
+      pollOp(function() {
+        loadTweaksList();
+        loadDumpStatus();
+      });
+    }
+  }).catch(function() {});
+}
+
 function init() {
   var versionReq = api('/api/wizard/state').then(function(d) {
     if (d.version) return d;
@@ -228,6 +300,7 @@ function init() {
     loadStatus(info);
     loadTweaksList();
     loadDumpStatus();
+    checkRunningOp();
   }).catch(function() {
     connectAttempts++;
     if (connectAttempts >= 3) {
@@ -349,26 +422,28 @@ function loadTweaksList() {
 
 function installTweak(id) {
   var item = document.querySelector('#tw-' + id + ' .tweak-actions');
-  if (item) item.innerHTML = '<button class="btn primary" disabled><span class="spinner"></span></button>';
-  api('/api/tweaks/install/' + id, 'POST').then(function(d) {
-    if (d.ok) {
-      loadTweaksList();
-    } else {
-      if (item) item.innerHTML = '<button class="btn danger" onclick="installTweak(\'' + id + '\')">Retry</button>';
+  if (item) item.innerHTML = '<button class="btn primary" disabled><span class="spinner"></span> Installing...</button>';
+  runAsyncOp('/api/tweaks/install/' + id, 'Installing ' + id + '...',
+    function() { loadTweaksList(); },
+    function(d) {
+      var msg = d.error || 'Install failed';
+      if (item) item.innerHTML = '<div style="font-size:12px;color:var(--danger);margin-bottom:6px">' + msg + '</div>' +
+        '<button class="btn danger" onclick="installTweak(\'' + id + '\')">Retry</button>';
     }
-  });
+  );
 }
 
 function uninstallTweak(id) {
   var item = document.querySelector('#tw-' + id + ' .tweak-actions');
-  if (item) item.innerHTML = '<button class="btn secondary" disabled><span class="spinner"></span></button>';
-  api('/api/tweaks/uninstall/' + id, 'POST').then(function(d) {
-    if (d.ok) {
-      loadTweaksList();
-    } else {
-      if (item) item.innerHTML = '<button class="btn danger" onclick="uninstallTweak(\'' + id + '\')">Retry</button>';
+  if (item) item.innerHTML = '<button class="btn secondary" disabled><span class="spinner"></span> Removing...</button>';
+  runAsyncOp('/api/tweaks/uninstall/' + id, 'Removing ' + id + '...',
+    function() { loadTweaksList(); },
+    function(d) {
+      var msg = d.error || 'Uninstall failed';
+      if (item) item.innerHTML = '<div style="font-size:12px;color:var(--danger);margin-bottom:6px">' + msg + '</div>' +
+        '<button class="btn danger" onclick="uninstallTweak(\'' + id + '\')">Retry</button>';
     }
-  });
+  );
 }
 
 function loadDumpStatus() {
@@ -404,7 +479,6 @@ function createDump() {
   var msgIdx = 0;
 
   status.innerHTML = '<div class="badge info"><span class="spinner"></span> ' + msgs[0] + '</div>' +
-    '<div class="progress-bar"><div class="fill"></div></div>' +
     '<div style="font-size:12px;color:var(--text-dim);margin-top:4px" id="dump-msg">' + msgs[0] + '</div>';
   actions.innerHTML = '';
 
@@ -416,22 +490,19 @@ function createDump() {
     }
   }, 5000);
 
-  api('/api/dump/create', 'POST').then(function(d) {
-    clearInterval(msgTimer);
-    if (d.ok) {
+  runAsyncOp('/api/dump/create', 'Creating system dump...',
+    function() {
+      clearInterval(msgTimer);
       status.innerHTML = '<div class="badge ok">&#x2713; Dump created successfully</div>';
       loadDumpStatus();
-    } else {
+    },
+    function(d) {
+      clearInterval(msgTimer);
       status.innerHTML = '<div class="badge err">' + (d.error || 'Dump failed') + '</div>';
       actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
         '<button class="btn danger" onclick="createDump()">Retry</button></div>';
     }
-  }).catch(function() {
-    clearInterval(msgTimer);
-    status.innerHTML = '<div class="badge err">Request failed</div>';
-    actions.innerHTML = '<div class="actions" style="margin-top:12px">' +
-      '<button class="btn danger" onclick="createDump()">Retry</button></div>';
-  });
+  );
 }
 
 init();

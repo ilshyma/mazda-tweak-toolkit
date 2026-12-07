@@ -37,5 +37,6 @@ void http_respond_html(http_request_t *req, int status, const char *html);
 void http_respond_file(http_request_t *req, const char *filepath);
 
 void httpd_set_static_dir(const char *dir);
+int  httpd_server_fd(void);
 
 #endif

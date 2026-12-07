@@ -67,11 +67,23 @@ int usb_find_dump_dir(char *out, int outlen) {
 
 int usb_ensure_dump_dir(char *out, int outlen) {
     usb_mounts_t mounts;
+    struct stat st;
     usb_scan_mounts(&mounts);
     if (mounts.count == 0) return -1;
 
+    int idx = -1;
+    for (int i = 0; i < mounts.count; i++) {
+        char probe[MAX_PATH];
+        snprintf(probe, sizeof(probe), "%s/%s", mounts.mount_points[i], USB_TWEAKS_DIR);
+        if (stat(probe, &st) == 0 && S_ISDIR(st.st_mode)) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) idx = 0;
+
     char base[MAX_PATH];
-    snprintf(base, sizeof(base), "%s/tweaks-manager", mounts.mount_points[0]);
+    snprintf(base, sizeof(base), "%s/tweaks-manager", mounts.mount_points[idx]);
     mkdir(base, 0755);
 
     snprintf(out, outlen, "%s/dump", base);
