@@ -361,5 +361,6 @@ diskutil eject /Volumes/MZD_TWEAKS
 echo
 ok "USB ready. In the car:"
 info "  1. Insert USB → wait ~30s → Install dialog appears."
-info "     (The .up injection triggers via the firmware update scanner.)"
-info "  2. If no dialog: Media → USB → tap any mp3 → XSS menu → SSH."
+info "     (.up injection triggers via the firmware update scanner)"
+info "  2. Choose Install → WiFi AP starts automatically."
+info "  3. Connect phone to CMU WiFi → open http://192.168.53.1:8035"
