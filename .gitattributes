@@ -1,0 +1,24 @@
+# Force LF on all files that run on CMU (Linux 3.0.35 / BusyBox ash)
+*.sh        text eol=lf
+t           text eol=lf
+Makefile    text eol=lf
+
+# C sources — keep LF for consistency with cross-compile toolchain
+*.c         text eol=lf
+*.h         text eol=lf
+
+# JSON/HTML — LF keeps MD5SUM stable across platforms
+*.json      text eol=lf
+*.html      text eol=lf
+*.js        text eol=lf
+*.css       text eol=lf
+
+# MD5SUM must be LF (BusyBox md5sum -c)
+MD5SUM      text eol=lf
+
+# Windows batch — keep CRLF
+*.bat       text eol=crlf
+
+# Binaries
+*.png       binary
+tweaksd     binary
