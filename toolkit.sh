@@ -210,17 +210,17 @@ prepare_usb() {
 
   export COPYFILE_DISABLE=1
 
-  info "1/6 · trampoline"
+  info "1/8 · trampoline"
   cp "$DIR/usb/t" "$USB/t" || { err "copy t failed"; return 1; }
   chmod 755 "$USB/t"
   ok "  trampoline 't'"
 
-  info "2/6 · runner"
+  info "2/8 · runner"
   cp "$DIR/usb/tweaks.sh" "$USB/tweaks.sh" || { err "copy tweaks.sh failed"; return 1; }
   chmod 755 "$USB/tweaks.sh"
   ok "  runner 'tweaks.sh'"
 
-  info "3/6 · trigger files"
+  info "3/8 · trigger files"
   for f in dataRetrieval_config.txt jci-autoupdate; do
     if [ -f "$DIR/usb/$f" ]; then
       cp "$DIR/usb/$f" "$USB/$f"

@@ -758,12 +758,15 @@
         return b;
     }
 
-    function pollOp(onDone) {
+    function pollOp(onDone, retries) {
+        if (retries === undefined) retries = 90;
         api('GET', '/api/op/status', function(s, res) {
-            if (!res || res.busy) {
-                setTimeout(function() { pollOp(onDone); }, 1500);
-            } else {
+            if ((!res || res.busy) && retries > 0) {
+                setTimeout(function() { pollOp(onDone, retries - 1); }, 1500);
+            } else if (res && !res.busy) {
                 onDone(res.last_result || {});
+            } else {
+                onDone({ error: 'Timeout waiting for operation' });
             }
         });
     }

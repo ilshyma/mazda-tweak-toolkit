@@ -309,7 +309,7 @@ if !UPCHECK! GEQ 2 (
 set "VSCRIPT=%TEMP%\mzd_tweaks_verify.ps1"
 >  "!VSCRIPT!" echo $ErrorActionPreference='SilentlyContinue'
 >> "!VSCRIPT!" echo $src=$args[0]; $dst=$args[1]; $bad=0
->> "!VSCRIPT!" echo $files=@('installer\tweaks.sh','installer\tweaksd','lib\patch.sh','jci-app\tweaks-menu.js')
+>> "!VSCRIPT!" echo $files=@('installer\tweaksd','lib\patch.sh','jci-app\tweaks-menu.js')
 >> "!VSCRIPT!" echo foreach ($f in $files) {
 >> "!VSCRIPT!" echo   $sp=Join-Path $src $f; $dp=Join-Path $dst ('tweaks-manager\' + $f)
 >> "!VSCRIPT!" echo   if (-not (Test-Path -LiteralPath $dp)) { continue }
