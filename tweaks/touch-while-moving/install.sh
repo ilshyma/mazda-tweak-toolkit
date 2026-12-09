@@ -33,7 +33,7 @@ patch_sed 's/ "Global\.AtSpeed/ \/\/ tweaks:touch-while-moving "Global.AtSpeed/g
     "comment out Global.AtSpeed handler"
 
 patch_verify 'tweaks:touch-while-moving' "marker present"
-patch_verify_not ' "Global\.AtSpeed' "no active AtSpeed handler"
+patch_verify_not '^[^/]*"Global\.AtSpeed' "no active AtSpeed handler"
 
 RES=$(patch_commit)
 RET=$?
